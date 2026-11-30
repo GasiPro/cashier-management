@@ -14,6 +14,7 @@ import {
   saveExportFile,
 } from '../../../data/transfer/transfer.api';
 import type { DataCategory, DataSummary } from '../../../data/transfer/transfer.model';
+import { summaryGroups, type SummaryGroup } from '../../../data/transfer/transfer.summary';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { Button } from '../../../shared/ui/button/button';
 import { Modal } from '../../../shared/ui/modal/modal';
@@ -23,14 +24,6 @@ interface CategoryOption {
   id: DataCategory;
   label: string;
   hint: string;
-}
-interface SummaryRow {
-  label: string;
-  value: string | number;
-}
-interface SummaryGroup {
-  title: string;
-  rows: SummaryRow[];
 }
 interface PendingExport {
   path: string;
@@ -69,39 +62,6 @@ function rawError(e: unknown, fallback: string): string {
   if (typeof e === 'string') return e.trim() || fallback;
   if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message).trim() || fallback;
   return fallback;
-}
-function describe(summary: DataSummary): SummaryGroup[] {
-  const groups: SummaryGroup[] = [];
-  const { users, application, business } = summary;
-  if (users) {
-    groups.push({
-      title: 'Données utilisateurs',
-      rows: [
-        { label: 'Comptes', value: users.accounts },
-        { label: 'Historique des connexions', value: users.connection_history },
-        { label: 'Liste noire', value: users.blacklist },
-      ],
-    });
-  }
-  if (application) {
-    const rows: SummaryRow[] = [{ label: "Profils d'affichage", value: application.display_profiles }];
-    if (application.organization) rows.unshift({ label: 'Organisation', value: application.organization });
-    groups.push({ title: "Données de l'application", rows });
-  }
-  if (business) {
-    groups.push({
-      title: 'Données commerciales',
-      rows: [
-        { label: 'Commandes', value: business.orders },
-        { label: 'Tarifs existants', value: business.pricing_items },
-        { label: 'Historique des prix', value: business.price_entries },
-        { label: 'Articles en stock', value: business.stock_items },
-        { label: 'Historique du stock', value: business.stock_history },
-        { label: 'Rapports', value: business.reports },
-      ],
-    });
-  }
-  return groups;
 }
 @Component({
   imports: [Button, Modal, NgTemplateOutlet, PasswordInput, TranslatePipe],
@@ -257,7 +217,7 @@ export class DataPage implements OnDestroy {
     this.showPassword.set(false);
   }
   private groupsOf(summary: DataSummary): SummaryGroup[] {
-    const groups = describe(summary);
+    const groups = summaryGroups(summary);
     const exportedAt = new Date(summary.exported_at);
     if (!Number.isNaN(exportedAt.getTime())) {
       groups.unshift({

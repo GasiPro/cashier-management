@@ -7,26 +7,46 @@ import {
   MAX_USERNAME_LEN,
   MIN_PASSWORD_LEN,
 } from '../../core/config/app.constants';
+import { initDateTimeSettings } from '../../core/display/datetime-settings';
 import { errorMessage } from '../../core/error/error-messages';
 import { localeSelection, setLocaleSelection } from '../../core/i18n/locale';
 import { ipcEndSetup } from '../../core/ipc/tauri-ipc';
 import { createInitialAdmin } from '../../data/account/account.api';
 import { OrganizationStore } from '../../data/settings/organization.store';
-import { LANGUAGE_CHOICES } from '../../data/settings/locale.model';
+import { DEFAULT_LOCALE_SETTINGS, LANGUAGE_CHOICES } from '../../data/settings/locale.model';
 import { activate, getActivated, setLocale } from '../../data/settings/settings.api';
 import {
   AppMode,
   Organization,
   PHONE_REGIONS,
 } from '../../data/settings/settings.model';
+import { inspectRestore, pickImportFile, restoreImport } from '../../data/transfer/transfer.api';
+import type { DataSummary } from '../../data/transfer/transfer.model';
+import { summaryGroups, type SummaryGroup } from '../../data/transfer/transfer.summary';
 import { PasswordInput } from '../../shared/ui/password-input/password-input';
+import { withRetryCountdown } from '../../shared/utils/retry-countdown';
 import { credentialsRuleError, formatPhone, isValidEmail, isValidPhone } from '../../shared/utils/validators';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import { translate } from '../../core/i18n/translate';
-type SetupStep = 'language' | 'key' | 'organization' | 'admin' | 'mode';
+type SetupStep =
+  | 'language'
+  | 'key'
+  | 'organization'
+  | 'admin'
+  | 'mode'
+  | 'file'
+  | 'filePassword'
+  | 'summary'
+  | 'login';
+type SetupFlow = 'choose' | 'install' | 'restore';
 interface StepInfo {
   id: SetupStep;
   label: string;
+}
+interface FlowChoice {
+  value: Exclude<SetupFlow, 'choose'>;
+  title: string;
+  description: string;
 }
 interface ModeChoice {
   value: AppMode;
@@ -50,12 +70,30 @@ function cleanKey(value: string): string {
   templateUrl: './setup.page.html',
 })
 export class SetupPage implements OnInit, OnDestroy {
-  readonly steps: StepInfo[] = [
+  readonly installSteps: StepInfo[] = [
     { id: 'language', label: 'Langue' },
     { id: 'key', label: 'Clé de produit' },
     { id: 'organization', label: 'Organisation' },
     { id: 'admin', label: 'Administrateur' },
     { id: 'mode', label: 'Type de poste' },
+  ];
+  readonly restoreSteps: StepInfo[] = [
+    { id: 'file', label: 'Fichier' },
+    { id: 'filePassword', label: 'Mot de passe' },
+    { id: 'summary', label: 'Résumé' },
+    { id: 'login', label: 'Connexion' },
+  ];
+  readonly flowChoices: FlowChoice[] = [
+    {
+      value: 'install',
+      title: 'Nouvelle installation',
+      description: 'Configurez cet ordinateur étape par étape.',
+    },
+    {
+      value: 'restore',
+      title: 'Restaurer une sauvegarde',
+      description: 'Reprenez une installation à partir d\'un fichier de sauvegarde.',
+    },
   ];
   readonly choices: ModeChoice[] = [
     {
@@ -100,6 +138,17 @@ export class SetupPage implements OnInit, OnDestroy {
   readonly adminPasswordConfirm = signal('');
   readonly showAdminPassword = signal(false);
   readonly selectedMode = signal<AppMode | null>(null);
+  readonly flow = signal<SetupFlow>('choose');
+  readonly selectedFlow = signal<Exclude<SetupFlow, 'choose'> | null>(null);
+  readonly importPath = signal('');
+  readonly filePassword = signal('');
+  readonly showFilePassword = signal(false);
+  readonly summary = signal<SummaryGroup[]>([]);
+  readonly restoreUsername = signal('');
+  readonly restorePassword = signal('');
+  readonly showRestorePassword = signal(false);
+  readonly errorText = withRetryCountdown(this.error);
+  readonly fileName = computed(() => this.importPath().split(/[\\/]/).pop() ?? '');
   readonly language = computed(() => localeSelection().language);
   /** Full key in the XXXX-XXXX-XXXX-XXXX form expected by the backend; the dashes are added here, never typed. */
   readonly productKey = computed(() => this.segments().join('-'));
@@ -107,14 +156,22 @@ export class SetupPage implements OnInit, OnDestroy {
   readonly phonePrefix = computed(() =>
     this.prefixChoice() === OTHER_PREFIX ? this.customPrefix() : this.prefixChoice(),
   );
-  readonly currentStep = computed(() => this.steps[this.stepIndex()].id);
-  readonly isLastStep = computed(() => this.stepIndex() === this.steps.length - 1);
+  readonly steps = computed(() => (this.flow() === 'restore' ? this.restoreSteps : this.installSteps));
+  readonly currentStep = computed(() => this.steps()[this.stepIndex()].id);
+  readonly isLastStep = computed(() => this.stepIndex() === this.steps().length - 1);
   readonly canNext = computed(() => {
+    if (this.flow() === 'choose') return this.selectedFlow() !== null;
     switch (this.currentStep()) {
       case 'key':
         return this.keyValidated() || this.isKeyComplete();
       case 'mode':
         return this.selectedMode() !== null;
+      case 'file':
+        return this.importPath() !== '';
+      case 'filePassword':
+        return this.filePassword().length > 0;
+      case 'login':
+        return this.restoreUsername().trim() !== '' && this.restorePassword() !== '';
       default:
         return true;
     }
@@ -134,7 +191,7 @@ export class SetupPage implements OnInit, OnDestroy {
     const saved = await this.organization.load();
     if (saved) this.fillOrganization(saved);
     else this.prefixChoice.set(this.detectPrefix());
-    this.go(!this.keyValidated() ? 'language' : saved ? 'admin' : 'organization');
+    setLocaleSelection(DEFAULT_LOCALE_SETTINGS);
     this.ready.set(true);
   }
   ngOnDestroy(): void {
@@ -194,16 +251,47 @@ export class SetupPage implements OnInit, OnDestroy {
     this.selectedMode.set(value);
     this.error.set('');
   }
-  previous(): void {
-    if (this.busy() || this.stepIndex() === 0) return;
+  selectFlow(value: Exclude<SetupFlow, 'choose'>): void {
+    if (this.busy()) return;
+    this.selectedFlow.set(value);
     this.error.set('');
-    this.stepIndex.update((i) => i - 1);
+  }
+  async pickFile(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const picked = await pickImportFile();
+      if (picked) {
+        this.importPath.set(picked.path);
+        this.filePassword.set('');
+      }
+    } catch (e) {
+      console.error('failed to pick backup file', e);
+      this.error.set(errorMessage(e, translate('Fichier illisible.')));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  previous(): void {
+    if (this.busy() || this.flow() === 'choose') return;
+    this.error.set('');
+    if (this.stepIndex() > 0) {
+      this.stepIndex.update((i) => i - 1);
+      return;
+    }
+    this.resetRestore();
+    this.flow.set('choose');
   }
   async next(event: Event): Promise<void> {
     event.preventDefault();
     if (this.busy() || !this.canNext()) return;
-    this.busy.set(true);
     this.error.set('');
+    if (this.flow() === 'choose') {
+      this.startFlow();
+      return;
+    }
+    this.busy.set(true);
     try {
       switch (this.currentStep()) {
         case 'language':
@@ -221,10 +309,59 @@ export class SetupPage implements OnInit, OnDestroy {
         case 'mode':
           await this.submitMode();
           break;
+        case 'file':
+          this.go('filePassword');
+          break;
+        case 'filePassword':
+          await this.submitFilePassword();
+          break;
+        case 'summary':
+          this.go('login');
+          break;
+        case 'login':
+          await this.submitRestore();
+          break;
       }
     } finally {
       this.busy.set(false);
     }
+  }
+  private startFlow(): void {
+    const choice = this.selectedFlow();
+    if (!choice) return;
+    this.stepIndex.set(0);
+    this.flow.set(choice);
+  }
+  private async submitFilePassword(): Promise<void> {
+    let backup: DataSummary;
+    try {
+      backup = await inspectRestore(this.importPath(), this.filePassword());
+    } catch (e) {
+      console.error('failed to read backup', e);
+      this.filePassword.set('');
+      this.error.set(errorMessage(e, translate('Fichier illisible.')));
+      return;
+    }
+    this.summary.set(this.summaryOf(backup));
+    this.go('summary');
+  }
+  private async submitRestore(): Promise<void> {
+    try {
+      await restoreImport(
+        this.importPath(),
+        this.restoreUsername().trim(),
+        this.restorePassword(),
+        this.filePassword(),
+      );
+    } catch (e) {
+      console.error('failed to restore backup', e);
+      this.restorePassword.set('');
+      this.error.set(errorMessage(e, translate('Échec de l\'importation.')));
+      return;
+    }
+    this.resetRestore();
+    await Promise.all([initDateTimeSettings(), this.organization.load(), this.modeStore.load()]);
+    await this.launch();
   }
   private async submitLanguage(): Promise<void> {
     try {
@@ -309,7 +446,7 @@ export class SetupPage implements OnInit, OnDestroy {
     await this.launch();
   }
   private go(id: SetupStep): void {
-    this.stepIndex.set(this.steps.findIndex((s) => s.id === id));
+    this.stepIndex.set(this.steps().findIndex((s) => s.id === id));
   }
   private async launch(): Promise<void> {
     this.launching.set(true);
@@ -320,6 +457,26 @@ export class SetupPage implements OnInit, OnDestroy {
       console.error('failed to leave setup window', e);
     }
     await this.router.navigate(['/login'], { replaceUrl: true });
+  }
+  private summaryOf(backup: DataSummary): SummaryGroup[] {
+    const groups = summaryGroups(backup);
+    const mode = backup.application?.mode;
+    if (mode) {
+      groups.unshift({
+        title: 'Installation',
+        rows: [{ label: 'Type de poste', value: translate(mode === 'caisse' ? 'Caisse' : 'Comptoir') }],
+      });
+    }
+    return groups;
+  }
+  private resetRestore(): void {
+    this.importPath.set('');
+    this.filePassword.set('');
+    this.showFilePassword.set(false);
+    this.summary.set([]);
+    this.restoreUsername.set('');
+    this.restorePassword.set('');
+    this.showRestorePassword.set(false);
   }
   private organizationProblem(): string {
     if (!this.orgName().trim()) return translate('Veuillez saisir le nom de l\'organisation.');

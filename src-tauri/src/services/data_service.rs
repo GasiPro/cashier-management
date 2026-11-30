@@ -1,8 +1,9 @@
 use crate::app::runtime;
 use crate::config::clock;
+use crate::config::rate_limit::AttemptTracker;
 use crate::config::setting_config::{
     clamp_font_size, clamp_max_connected_devices, DATE_FORMATS, LANGUAGES, MAX_CLOCK_OFFSET_SECS,
-    MAX_UTC_OFFSET_SECS, REGIONS,
+    MAX_UTC_OFFSET_SECS, PRODUCT_KEY, REGIONS,
 };
 use crate::infrastructure::filesystem::load_binary_file;
 use crate::models::account::{AccountStatus, UserType};
@@ -17,7 +18,7 @@ use crate::repositories::{
     account_repository, connection_repository, pricing_repository, report_repository,
     setting_repository, stock_repository,
 };
-use crate::services::setting_service;
+use crate::services::{auth_service, setting_service};
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use argon2::Argon2;
@@ -28,6 +29,8 @@ const NO_CATEGORY: &str = "Aucune catégorie sélectionnée.";
 const NEWER_VERSION: &str = "Ce fichier a été créé par une version plus récente de l'application.";
 const EMPTY_FILE: &str = "Le fichier ne contient aucune donnée à importer.";
 const NO_ACTIVE_ADMIN: &str = "Le fichier ne contient aucun administrateur actif.";
+const NOT_RESTORABLE: &str = "Cette sauvegarde est incomplète : elle doit contenir les utilisateurs et les paramètres de l'application.";
+const ALREADY_INSTALLED: &str = "L'installation est déjà terminée.";
 const ENCRYPT_FAILED: &str = "Échec du chiffrement.";
 const BAD_FILE_PASSWORD: &str = "Mot de passe du fichier incorrect ou fichier corrompu.";
 const EXPORT_MAGIC: &[u8] = b"GSPE";
@@ -294,16 +297,58 @@ pub async fn pick_import(app: &AppHandle) -> Result<Option<ImportPicked>, String
     }
     Ok(Some(ImportPicked { path }))
 }
+fn read_package(path: String, file_password: &str) -> Result<ExportPackage, String> {
+    parse_package(&open(&load_binary_file(path)?, file_password)?)
+}
+fn ensure_restorable(package: &ExportPackage) -> Result<&UsersData, String> {
+    let (Some(users), Some(application)) = (&package.users, &package.application) else {
+        return Err(NOT_RESTORABLE.to_string());
+    };
+    let settings = &application.settings;
+    let complete = settings.activated
+        && settings.product_key == PRODUCT_KEY
+        && settings.mode.is_some()
+        && settings.organization.is_some();
+    if complete {
+        Ok(users)
+    } else {
+        Err(NOT_RESTORABLE.to_string())
+    }
+}
 pub fn inspect_import(path: String, file_password: &str) -> Result<DataSummary, String> {
-    let package = parse_package(&open(&load_binary_file(path)?, file_password)?)?;
-    Ok(summarize(&package))
+    Ok(summarize(&read_package(path, file_password)?))
 }
 pub fn apply_import(
     app: &AppHandle,
     path: String,
     file_password: &str,
 ) -> Result<ImportApplied, String> {
-    let package = parse_package(&open(&load_binary_file(path)?, file_password)?)?;
+    let package = read_package(path, file_password)?;
+    let restart_required = apply_package(app, &package)?;
+    Ok(ImportApplied {
+        summary: summarize(&package),
+        restart_required,
+    })
+}
+pub fn inspect_restore(path: String, file_password: &str) -> Result<DataSummary, String> {
+    let package = read_package(path, file_password)?;
+    ensure_restorable(&package)?;
+    Ok(summarize(&package))
+}
+pub(crate) fn restore_import(
+    app: &AppHandle,
+    auth_attempts: &AttemptTracker,
+    path: String,
+    username: &str,
+    password: &str,
+    file_password: &str,
+) -> Result<ImportApplied, String> {
+    if setting_service::is_setup_complete(app) {
+        return Err(ALREADY_INSTALLED.to_string());
+    }
+    let package = read_package(path, file_password)?;
+    let users = ensure_restorable(&package)?;
+    auth_service::verify_backup_admin(&users.accounts, auth_attempts, username, password)?;
     let restart_required = apply_package(app, &package)?;
     Ok(ImportApplied {
         summary: summarize(&package),

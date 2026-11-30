@@ -23,6 +23,16 @@ pub enum DataCommand {
         password: String,
         file_password: String,
     },
+    RestoreInspect {
+        path: String,
+        file_password: String,
+    },
+    RestoreApply {
+        path: String,
+        username: String,
+        password: String,
+        file_password: String,
+    },
 }
 #[tauri::command]
 pub async fn data(
@@ -75,5 +85,25 @@ pub async fn data(
                 &file_password
             )?))
         }
+        DataCommand::RestoreInspect {
+            path,
+            file_password,
+        } => Ok(serde_json::json!(data_service::inspect_restore(
+            path,
+            &file_password
+        )?)),
+        DataCommand::RestoreApply {
+            path,
+            username,
+            password,
+            file_password,
+        } => Ok(serde_json::json!(data_service::restore_import(
+            &app,
+            &state.auth_attempts,
+            path,
+            &username,
+            &password,
+            &file_password
+        )?)),
     }
 }

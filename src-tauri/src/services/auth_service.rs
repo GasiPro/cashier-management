@@ -1,7 +1,9 @@
 use crate::config::clock;
 use crate::config::rate_limit;
 use crate::domain::account;
-use crate::models::account::{Account, AccountStatus, AuthResult, SessionRole, Sessions, UserType};
+use crate::models::account::{
+    Account, AccountStatus, AuthResult, SessionRole, Sessions, StoredAccount, UserType,
+};
 use crate::repositories::account_repository;
 use crate::services::account_service::Accounts;
 use tauri::AppHandle;
@@ -77,20 +79,21 @@ async fn authenticate(
         session_token: Some(token),
     })
 }
-pub(crate) fn verify_admin_password(
-    accounts_store: &Accounts,
+fn verify_admin_in(
+    accounts: &[StoredAccount],
     auth_attempts: &rate_limit::AttemptTracker,
+    attempt_prefix: &str,
     username: &str,
     password: &str,
 ) -> Result<(), String> {
     let username = username.trim();
-    let attempt_key = format!("export:{}", username.to_lowercase());
+    let attempt_key = format!("{attempt_prefix}:{}", username.to_lowercase());
     if let Some(remaining) = rate_limit::seconds_until_unlocked(auth_attempts, &attempt_key) {
         return Err(format!(
             "Trop de tentatives échouées. Réessayez dans {remaining} seconde(s)."
         ));
     }
-    let verified = accounts_store.lock().unwrap().iter().any(|a| {
+    let verified = accounts.iter().any(|a| {
         a.username.eq_ignore_ascii_case(username)
             && a.user_type == UserType::Admin
             && a.status == AccountStatus::Active
@@ -102,6 +105,28 @@ pub(crate) fn verify_admin_password(
     }
     rate_limit::record_success(auth_attempts, &attempt_key);
     Ok(())
+}
+pub(crate) fn verify_admin_password(
+    accounts_store: &Accounts,
+    auth_attempts: &rate_limit::AttemptTracker,
+    username: &str,
+    password: &str,
+) -> Result<(), String> {
+    verify_admin_in(
+        &accounts_store.lock().unwrap(),
+        auth_attempts,
+        "export",
+        username,
+        password,
+    )
+}
+pub(crate) fn verify_backup_admin(
+    accounts: &[StoredAccount],
+    auth_attempts: &rate_limit::AttemptTracker,
+    username: &str,
+    password: &str,
+) -> Result<(), String> {
+    verify_admin_in(accounts, auth_attempts, "restore", username, password)
 }
 pub(crate) async fn authenticate_admin(
     app: &AppHandle,

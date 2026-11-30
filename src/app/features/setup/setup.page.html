@@ -15,12 +15,13 @@
   </main>
   } @else if (ready()) {
   <form class="flex-1 min-h-0 flex flex-col" (submit)="next($event)" novalidate>
+    @if (flow() !== 'choose') {
     <header
       class="border border-gray-300 bg-white rounded px-4 py-2.5 flex items-center justify-between gap-4"
-      [attr.aria-label]="'Étapes de l\'installation' | t">
-      <span class="text-xs font-semibold uppercase tracking-widest text-gray-500">{{ 'Installation' | t }}</span>
+      [attr.aria-label]="(flow() === 'restore' ? 'Étapes de la restauration' : 'Étapes de l\'installation') | t">
+      <span class="text-xs font-semibold uppercase tracking-widest text-gray-500">{{ (flow() === 'restore' ? 'Restauration' : 'Installation') | t }}</span>
       <ol class="flex items-center gap-5">
-        @for (step of steps; track step.id; let i = $index) {
+        @for (step of steps(); track step.id; let i = $index) {
         <li
           class="flex items-center gap-2 text-xs"
           [class]="i === stepIndex() ? 'font-semibold text-[#1E3A5F]' : i < stepIndex() ? 'text-gray-600' : 'text-gray-400'"
@@ -37,7 +38,33 @@
         }
       </ol>
     </header>
+    }
     <main class="flex-1 min-h-0 overflow-y-auto px-2 py-5">
+      @if (flow() === 'choose') {
+      <section class="max-w-md mx-auto" [attr.aria-label]="'Installation' | t">
+        <div class="mb-4">
+          <h1 class="text-xl font-semibold mb-1">{{ 'Installation' | t }}</h1>
+          <p class="text-sm text-gray-500">{{ 'Choisissez comment installer cette application.' | t }}</p>
+        </div>
+        <div class="space-y-3" role="radiogroup" [attr.aria-label]="'Installation' | t">
+          @for (choice of flowChoices; track choice.value) {
+          <button
+            type="button"
+            role="radio"
+            (click)="selectFlow(choice.value)"
+            [disabled]="busy()"
+            [attr.aria-checked]="selectedFlow() === choice.value"
+            [class]="selectedFlow() === choice.value
+              ? 'w-full text-left border-2 border-[#1E3A5F] bg-[#EFF4FA] rounded-xl px-5 py-3 transition-colors'
+              : 'w-full text-left border border-gray-200 bg-white rounded-xl px-5 py-3 hover:border-[#1E3A5F] transition-colors'"
+            class="disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A5F]">
+            <h2 class="text-base font-semibold">{{ choice.title | t }}</h2>
+            <p class="text-sm text-gray-500 mt-0.5">{{ choice.description | t }}</p>
+          </button>
+          }
+        </div>
+      </section>
+      } @else {
       @switch (currentStep()) {
       @case ('language') {
       <section class="max-w-md mx-auto" [attr.aria-label]="'Langue' | t">
@@ -274,14 +301,107 @@
         <p class="text-xs text-gray-500 mt-3">{{ 'Ce choix est définitif pour cette installation.' | t }}</p>
       </section>
       }
+      @case ('file') {
+      <section class="max-w-md mx-auto" [attr.aria-label]="'Fichier de sauvegarde' | t">
+        <div class="mb-4">
+          <h1 class="text-xl font-semibold mb-1">{{ 'Fichier de sauvegarde' | t }}</h1>
+          <p class="text-sm text-gray-500">{{ 'Choisissez le fichier exporté précédemment.' | t }}</p>
+        </div>
+        <div class="border border-gray-200 bg-white rounded-lg px-4 py-3 flex items-center justify-between gap-3">
+          <span class="text-sm truncate selectable" [attr.title]="fileName()">{{ fileName() || '—' }}</span>
+          <button
+            type="button"
+            (click)="pickFile()"
+            [disabled]="busy()"
+            class="shrink-0 text-sm font-medium text-gray-600 border border-gray-200 rounded-lg px-4 py-1.5
+                   hover:bg-gray-50 transition-colors disabled:opacity-60
+                   focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A5F]">
+            {{ (fileName() ? 'Changer de fichier' : 'Choisir un fichier') | t }}
+          </button>
+        </div>
+      </section>
+      }
+      @case ('filePassword') {
+      <section class="max-w-md mx-auto space-y-3" [attr.aria-label]="'Mot de passe' | t">
+        <div class="mb-4">
+          <h1 class="text-xl font-semibold mb-1">{{ 'Mot de passe' | t }}</h1>
+          <p class="text-sm text-gray-500">{{ 'Saisissez le mot de passe du fichier pour afficher son contenu.' | t }}</p>
+        </div>
+        <div>
+          <label for="file-password" class="block text-xs font-medium text-gray-500 mb-1">{{ 'Mot de passe du fichier' | t }}</label>
+          <app-password-input
+            inputId="file-password"
+            name="filePassword"
+            size="sm"
+            autocomplete="off"
+            placeholder=""
+            [(value)]="filePassword"
+            [(visible)]="showFilePassword" />
+        </div>
+      </section>
+      }
+      @case ('summary') {
+      <section class="max-w-md mx-auto" [attr.aria-label]="'Résumé' | t">
+        <div class="mb-4">
+          <h1 class="text-xl font-semibold mb-1">{{ 'Résumé' | t }}</h1>
+          <p class="text-sm text-gray-500">{{ 'Voici le contenu de la sauvegarde.' | t }}</p>
+        </div>
+        <div class="space-y-3">
+          @for (group of summary(); track group.title) {
+          <div class="border border-gray-200 bg-white rounded-lg px-4 py-3">
+            <p class="text-xs text-gray-400 font-medium uppercase tracking-wide mb-1.5">{{ group.title | t }}</p>
+            @for (row of group.rows; track row.label) {
+            <div class="flex items-center justify-between gap-3 text-sm py-0.5">
+              <span class="text-gray-600">{{ row.label | t }}</span>
+              <span class="font-semibold tabular-nums">{{ row.value }}</span>
+            </div>
+            }
+          </div>
+          }
+        </div>
+      </section>
+      }
+      @case ('login') {
+      <section class="max-w-md mx-auto space-y-3" [attr.aria-label]="'Connexion' | t">
+        <div class="mb-4">
+          <h1 class="text-xl font-semibold mb-1">{{ 'Connexion' | t }}</h1>
+          <p class="text-sm text-gray-500">{{ 'Connectez-vous avec un administrateur de la sauvegarde pour valider la restauration.' | t }}</p>
+        </div>
+        <div>
+          <label for="restore-username" class="block text-xs font-medium text-gray-500 mb-1">{{ 'Nom d\'utilisateur' | t }}</label>
+          <input
+            id="restore-username"
+            type="text"
+            autocomplete="username"
+            spellcheck="false"
+            [attr.maxlength]="maxUsernameLen"
+            [value]="restoreUsername()"
+            (input)="setField(restoreUsername, $event)"
+            class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm
+                   focus:outline-none focus:border-[#1E3A5F] transition-colors" />
+        </div>
+        <div>
+          <label for="restore-password" class="block text-xs font-medium text-gray-500 mb-1">{{ 'Mot de passe' | t }}</label>
+          <app-password-input
+            inputId="restore-password"
+            name="restorePassword"
+            size="sm"
+            autocomplete="current-password"
+            placeholder=""
+            [(value)]="restorePassword"
+            [(visible)]="showRestorePassword" />
+        </div>
+      </section>
+      }
+      }
       }
     </main>
     <footer class="flex items-center gap-4 pt-3 border-t border-gray-300">
-      <p role="alert" aria-live="assertive" class="flex-1 min-h-5 text-sm text-red-600">{{ error() }}</p>
+      <p role="alert" aria-live="assertive" class="flex-1 min-h-5 text-sm text-red-600">{{ errorText() }}</p>
       <button
         type="button"
         (click)="previous()"
-        [disabled]="busy() || stepIndex() === 0"
+        [disabled]="busy() || flow() === 'choose'"
         class="w-28 border border-gray-300 bg-white text-sm font-medium py-2.5 rounded-lg
                hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed
                focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A5F]">
@@ -294,7 +414,7 @@
         class="w-28 bg-[#1E3A5F] text-white text-sm font-semibold py-2.5 rounded-lg
                hover:bg-[#16304f] active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed
                focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A5F]">
-        {{ busy() ? ('Patientez…' | t) : isLastStep() ? ('Terminer' | t) : ('Suivant' | t) }}
+        {{ busy() ? ('Patientez…' | t) : isLastStep() ? ((flow() === 'restore' ? 'Restaurer' : 'Terminer') | t) : ('Suivant' | t) }}
       </button>
     </footer>
   </form>

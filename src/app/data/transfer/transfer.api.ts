@@ -32,3 +32,20 @@ export function applyImport(path: string, password: string, filePassword: string
     file_password: filePassword,
   });
 }
+export function inspectRestore(path: string, filePassword: string): Promise<DataSummary> {
+  return ipcInvoke<DataSummary>('data', { method: 'restore_inspect', path, file_password: filePassword });
+}
+export function restoreImport(
+  path: string,
+  username: string,
+  password: string,
+  filePassword: string,
+): Promise<ImportApplied> {
+  return ipcInvoke<ImportApplied>('data', {
+    method: 'restore_apply',
+    path,
+    username,
+    password,
+    file_password: filePassword,
+  });
+}
