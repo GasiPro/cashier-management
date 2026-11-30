@@ -65,6 +65,7 @@ pub fn run() {
             commands::file_command::file,
             commands::splash_command::splash,
             commands::stock_command::stock,
+            commands::data_command::data,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -7,7 +7,7 @@ use crate::services::{
 };
 use std::sync::{Arc, Mutex as SyncMutex};
 use tauri::{AppHandle, Manager};
-pub fn start_caisse(app: &AppHandle) {
+pub fn reload_state(app: &AppHandle) {
     let state = app.state::<AppState>();
     let datetime = setting_service::get_datetime(app);
     clock::configure(datetime.auto, datetime.offset_secs, datetime.utc_offset_secs);
@@ -21,6 +21,10 @@ pub fn start_caisse(app: &AppHandle) {
     stock_service::migrate_item_ids(app, &state.pricing);
     *state.stock.lock().unwrap() = stock_service::load(app);
     state.order_service.load(app);
+}
+pub fn start_caisse(app: &AppHandle) {
+    reload_state(app);
+    let state = app.state::<AppState>();
     let ctx = WsContext {
         order_service: state.order_service.clone(),
         peers: state.peers.clone(),

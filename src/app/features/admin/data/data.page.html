@@ -1,0 +1,152 @@
+<div class="max-w-3xl mx-auto space-y-6">
+  <h2 class="text-lg font-semibold text-[#1A1A1A]">{{ 'Gestion des données' | t }}</h2>
+  <section aria-labelledby="export-heading" class="bg-white border border-gray-200 rounded-xl p-5 sm:p-6">
+    <div class="mb-4">
+      <h2 id="export-heading" class="text-base font-semibold text-[#1A1A1A]">
+        {{ 'Exportation des données' | t }}
+      </h2>
+      <p class="text-xs text-gray-400 mt-0.5">
+        {{ 'Les données choisies sont enregistrées dans un seul fichier chiffré.' | t }}
+      </p>
+    </div>
+    <div class="space-y-2">
+      @for (category of categories; track category.id) {
+      <label class="flex items-start gap-3 border border-gray-100 bg-gray-50 rounded-lg px-4 py-3 cursor-pointer">
+        <input type="checkbox" [checked]="selected()[category.id]" (change)="toggle(category.id)"
+          class="mt-0.5 h-4 w-4 accent-[#1E3A5F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A5F]" />
+        <span>
+          <span class="block text-sm font-semibold text-[#1A1A1A]">{{ category.label | t }}</span>
+          <span class="block text-xs text-gray-400 mt-0.5">{{ category.hint | t }}</span>
+        </span>
+      </label>
+      }
+    </div>
+    <div class="mt-4">
+      <button type="button" app-button (click)="startExport()" [disabled]="!canExport() || busy()">
+        {{ 'Exporter' | t }}
+      </button>
+    </div>
+  </section>
+  <section aria-labelledby="import-heading" class="bg-white border border-gray-200 rounded-xl p-5 sm:p-6">
+    <div class="mb-4">
+      <h2 id="import-heading" class="text-base font-semibold text-[#1A1A1A]">
+        {{ 'Importation des données' | t }}
+      </h2>
+      <p class="text-xs text-gray-400 mt-0.5">
+        {{ 'Restaurez les données d\'un fichier exporté précédemment.' | t }}
+      </p>
+    </div>
+    <button type="button" app-button variant="outline" (click)="startImport()" [disabled]="busy()">
+      {{ 'Choisir un fichier' | t }}
+    </button>
+  </section>
+  <p role="status" aria-live="polite" class="text-sm"
+    [class.text-red-600]="errorText()" [class.text-emerald-600]="!errorText()">
+    @if (errorText()) {
+    {{ errorText() }}
+    } @else if (notice()) {
+    {{ notice() }}
+    @if (restarting()) {
+    {{ 'L\'app va redémarrer.' | t }}
+    }
+    }
+  </p>
+</div>
+<ng-template #summary let-groups>
+  <div class="space-y-3">
+    @for (group of groups; track group.title) {
+    <div class="border border-gray-100 bg-gray-50 rounded-lg px-4 py-3">
+      <p class="text-xs text-gray-400 font-medium uppercase tracking-wide mb-1.5">{{ group.title | t }}</p>
+      @for (row of group.rows; track row.label) {
+      <div class="flex items-center justify-between gap-3 text-sm py-0.5">
+        <span class="text-gray-600">{{ row.label | t }}</span>
+        <span class="font-semibold text-[#1A1A1A] tabular-nums">{{ row.value }}</span>
+      </div>
+      }
+    </div>
+    }
+  </div>
+</ng-template>
+<ng-template #adminPassword>
+  <div class="mt-4">
+    <label for="confirm-password" class="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
+      {{ 'Mot de passe administrateur' | t }}
+    </label>
+    <app-password-input inputId="confirm-password" name="confirmPassword" [(value)]="password"
+      [(visible)]="showPassword" describedBy="confirm-error" [invalid]="!!authErrorText()" />
+  </div>
+</ng-template>
+<ng-template #filePasswordField let-exporting>
+  <div class="mt-4">
+    <label for="file-password" class="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
+      {{ 'Mot de passe du fichier' | t }}
+    </label>
+    <app-password-input inputId="file-password" name="filePassword" [(value)]="filePassword"
+      [(visible)]="showPassword" autocomplete="off" describedBy="file-password-help"
+      [invalid]="!exporting && !!authErrorText()" />
+    @if (exporting) {
+    <p id="file-password-help" class="text-xs text-gray-400 mt-1.5">
+      {{ 'Protège le fichier exporté et sera demandé à l\'importation. {minLength} caractères minimum.' | t: { minLength: minFilePasswordLen } }}
+    </p>
+    }
+  </div>
+</ng-template>
+<ng-template #authMessage>
+  <p id="confirm-error" role="alert" aria-live="assertive" class="text-xs text-red-600 font-medium mt-3">
+    {{ authErrorText() | t }}
+  </p>
+</ng-template>
+@if (exportPending(); as pending) {
+<app-modal variant="fixed-dialog" heading="Confirmer l'exportation" headingId="export-confirm-heading"
+  (closed)="cancelExport()">
+  <p class="text-sm text-gray-600 mb-4">{{ 'Le fichier contiendra les données suivantes.' | t }}</p>
+  <ng-container *ngTemplateOutlet="summary; context: { $implicit: pending.groups }" />
+  <ng-container *ngTemplateOutlet="filePasswordField; context: { $implicit: true }" />
+  <ng-container *ngTemplateOutlet="adminPassword" />
+  <ng-container *ngTemplateOutlet="authMessage" />
+  <div class="flex items-center gap-2 mt-5">
+    <button type="button" app-button variant="outline" class="flex-1" (click)="cancelExport()" [disabled]="busy()">
+      {{ 'Annuler' | t }}
+    </button>
+    <button type="button" app-button class="flex-1" (click)="confirmExport()"
+      [disabled]="!canConfirmExport()" [attr.aria-busy]="busy()">
+      {{ 'Enregistrer le fichier' | t }}
+    </button>
+  </div>
+</app-modal>
+}
+@if (importPending(); as pending) {
+<app-modal variant="fixed-dialog" heading="Confirmer l'importation" headingId="import-confirm-heading"
+  (closed)="cancelImport()">
+  @if (pending.groups; as groups) {
+  <p class="text-sm text-gray-600 mb-4">
+    {{ 'Les données suivantes remplaceront les données actuelles correspondantes. L\'app redémarrera ensuite.' | t }}
+  </p>
+  <ng-container *ngTemplateOutlet="summary; context: { $implicit: groups }" />
+  <ng-container *ngTemplateOutlet="adminPassword" />
+  <ng-container *ngTemplateOutlet="authMessage" />
+  <div class="flex items-center gap-2 mt-5">
+    <button type="button" app-button variant="outline" class="flex-1" (click)="cancelImport()" [disabled]="busy()">
+      {{ 'Annuler' | t }}
+    </button>
+    <button type="button" app-button variant="danger" class="flex-1" (click)="confirmImport()"
+      [disabled]="!canConfirmImport()" [attr.aria-busy]="busy()">
+      {{ 'Appliquer les données' | t }}
+    </button>
+  </div>
+  } @else {
+  <p class="text-sm text-gray-600">{{ 'Saisissez le mot de passe du fichier pour afficher son contenu.' | t }}</p>
+  <ng-container *ngTemplateOutlet="filePasswordField; context: { $implicit: false }" />
+  <ng-container *ngTemplateOutlet="authMessage" />
+  <div class="flex items-center gap-2 mt-5">
+    <button type="button" app-button variant="outline" class="flex-1" (click)="cancelImport()" [disabled]="busy()">
+      {{ 'Annuler' | t }}
+    </button>
+    <button type="button" app-button class="flex-1" (click)="openImport()"
+      [disabled]="!canInspectImport()" [attr.aria-busy]="busy()">
+      {{ 'Continuer' | t }}
+    </button>
+  </div>
+  }
+</app-modal>
+}

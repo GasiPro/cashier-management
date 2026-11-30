@@ -77,6 +77,32 @@ async fn authenticate(
         session_token: Some(token),
     })
 }
+pub(crate) fn verify_admin_password(
+    accounts_store: &Accounts,
+    auth_attempts: &rate_limit::AttemptTracker,
+    username: &str,
+    password: &str,
+) -> Result<(), String> {
+    let username = username.trim();
+    let attempt_key = format!("export:{}", username.to_lowercase());
+    if let Some(remaining) = rate_limit::seconds_until_unlocked(auth_attempts, &attempt_key) {
+        return Err(format!(
+            "Trop de tentatives échouées. Réessayez dans {remaining} seconde(s)."
+        ));
+    }
+    let verified = accounts_store.lock().unwrap().iter().any(|a| {
+        a.username.eq_ignore_ascii_case(username)
+            && a.user_type == UserType::Admin
+            && a.status == AccountStatus::Active
+            && account::verify_password(password, &a.password_hash)
+    });
+    if !verified {
+        rate_limit::record_failure(auth_attempts, &attempt_key);
+        return Err("Nom d'utilisateur ou mot de passe incorrect.".to_string());
+    }
+    rate_limit::record_success(auth_attempts, &attempt_key);
+    Ok(())
+}
 pub(crate) async fn authenticate_admin(
     app: &AppHandle,
     accounts_store: &Accounts,

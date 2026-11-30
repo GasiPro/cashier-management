@@ -127,6 +127,19 @@ const SEARCH_PAGES: SearchPage[] = [
     ],
   },
   {
+    label: 'Gestion des données',
+    route: 'donnees',
+    items: [
+      'Exportation des données',
+      'Importation des données',
+      'Données utilisateurs',
+      "Données de l'application",
+      'Données commerciales',
+      'Exporter',
+      'Choisir un fichier',
+    ],
+  },
+  {
     label: 'Mise à jour',
     route: 'mise-a-jour',
     items: ['Version actuelle', 'Vérifier les mises à jour', 'Nouvelle version disponible', 'Mettre à jour'],

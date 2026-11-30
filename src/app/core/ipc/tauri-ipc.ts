@@ -10,6 +10,7 @@ export type IpcCommandName =
   | 'server'
   | 'settings'
   | 'file'
+  | 'data'
   | 'splash';
 export function ipcInvoke<T>(name: IpcCommandName, command: Record<string, unknown>): Promise<T> {
   return invoke<T>(name, { command });

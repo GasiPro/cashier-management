@@ -54,6 +54,10 @@ export const ADMIN_ROUTES: Routes = [
         loadComponent: () => import('./language/language.page').then((m) => m.LanguagePage),
       },
       {
+        path: 'donnees',
+        loadComponent: () => import('./data/data.page').then((m) => m.DataPage),
+      },
+      {
         path: 'mise-a-jour',
         loadComponent: () => import('./update/update.page').then((m) => m.UpdatePage),
       },
