@@ -115,6 +115,10 @@ export function localeDateTime(value: DateInput, options: Intl.DateTimeFormatOpt
 export function currentDayIso(): string {
   return wallClock(clockNow().getTime(), activeTimeZone(current)).date;
 }
+export function currentDateTimeIso(): string {
+  const { date, time } = wallClock(clockNow().getTime(), activeTimeZone(current));
+  return `${date}T${time}`;
+}
 export function dayOfIso(value: DateInput): string {
   const ts = toDate(value).getTime();
   return Number.isNaN(ts) ? '' : wallClock(ts, activeTimeZone(current)).date;

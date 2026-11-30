@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, OnDestroy, computed, signal } from '@angular/core';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { APP_SLUG } from '../../../core/config/app.constants';
+import { currentDateTimeIso } from '../../../core/display/datetime-settings';
 import { errorMessage } from '../../../core/error/error-messages';
 import { activeLocale } from '../../../core/i18n/locale';
 import { translate } from '../../../core/i18n/translate';
@@ -58,6 +59,14 @@ const IMPORT_READ_ERROR = 'Fichier illisible.';
 const IMPORT_ERROR = "Échec de l'importation.";
 const MIN_FILE_PASSWORD_LEN = 8;
 const LOCKED_OUT = /\d+\s*seconde\(s\)/;
+const SCOPE_NAMES: Record<DataCategory, string> = {
+  users: 'users',
+  application: 'app',
+  business: 'business',
+};
+function exportScope(chosen: DataCategory[]): string {
+  return chosen.length === CATEGORIES.length ? 'all' : chosen.map((id) => SCOPE_NAMES[id]).join('&');
+}
 function rawError(e: unknown, fallback: string): string {
   if (typeof e === 'string') return e.trim() || fallback;
   if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message).trim() || fallback;
@@ -118,7 +127,7 @@ export class DataPage implements OnDestroy {
     this.busy.set(true);
     try {
       const path = await ipcSaveDialog({
-        defaultPath: `${APP_SLUG}-data-${new Date().toISOString().slice(0, 10)}.backup`,
+        defaultPath: `${APP_SLUG}-${exportScope(chosen)}-data-${currentDateTimeIso()}.backup`,
         filters: [{ name: translate('Fichier chiffré'), extensions: ['backup'] }],
       });
       if (!path) return;
