@@ -34,6 +34,7 @@ aes-gcm = "0.10"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 tauri-plugin-process = "2"
 uuid = { version = "1.20.0", features = ["v5"] }
+rust_xlsxwriter = "0.92.0"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"

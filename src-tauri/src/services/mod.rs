@@ -2,6 +2,7 @@ pub mod account_service;
 pub mod auth_service;
 pub mod connection_service;
 pub mod data_service;
+pub mod history_service;
 pub mod notice_service;
 pub mod order_service;
 pub mod pricing_service;

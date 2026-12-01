@@ -9,8 +9,8 @@ use crate::infrastructure::filesystem::load_binary_file;
 use crate::models::account::{AccountStatus, UserType};
 use crate::models::data_transfer::{
     ApplicationData, ApplicationSummary, BusinessData, BusinessSummary, DataCategory, DataSummary,
-    ExportPackage, ExportPrepared, ImportApplied, ImportPicked, PricingData, UsersData,
-    UsersSummary, EXPORT_FORMAT, EXPORT_VERSION,
+    ExportPackage, ExportPrepared, ImportApplied, ImportPicked, PricingData, StockBackup,
+    UsersData, UsersSummary, EXPORT_FORMAT, EXPORT_VERSION,
 };
 use crate::models::setting::{AppMode, AppSettings};
 use crate::repositories::order_repository::OrderApi;
@@ -89,7 +89,6 @@ fn next_free(current: i64, used: impl Iterator<Item = i64>) -> i64 {
 fn users_data(app: &AppHandle) -> UsersData {
     UsersData {
         accounts: account_repository::load(app),
-        connection_history: connection_repository::load_history(app),
         connection_blacklist: connection_repository::load_blacklist(app),
     }
 }
@@ -110,10 +109,10 @@ fn business_data(app: &AppHandle) -> BusinessData {
             currency,
             custom_currencies,
             denominations: pricing_repository::load_denominations(app),
-            history: pricing_repository::load_history(app),
-            log: pricing_repository::load_log(app),
         },
-        stock: stock_repository::load(app),
+        stock: StockBackup {
+            quantities: stock_repository::load(app).quantities,
+        },
         reports: report_repository::load(app),
     }
 }
@@ -138,7 +137,6 @@ fn summarize(package: &ExportPackage) -> DataSummary {
         exported_at: package.exported_at.clone(),
         users: package.users.as_ref().map(|users| UsersSummary {
             accounts: users.accounts.len(),
-            connection_history: users.connection_history.len(),
             blacklist: users.connection_blacklist.len(),
         }),
         application: package
@@ -156,9 +154,7 @@ fn summarize(package: &ExportPackage) -> DataSummary {
         business: package.business.as_ref().map(|business| BusinessSummary {
             orders: business.orders.len(),
             pricing_items: business.pricing.items.len(),
-            price_entries: business.pricing.history.len() + business.pricing.log.len(),
             stock_items: business.stock.quantities.len(),
-            stock_history: business.stock.history.len(),
             reports: business.reports.len(),
         }),
     }
@@ -207,8 +203,7 @@ fn parse_package(bytes: &[u8]) -> Result<ExportPackage, String> {
 }
 fn apply_users(app: &AppHandle, users: &UsersData) -> Result<(), String> {
     account_repository::save(app, &users.accounts)?;
-    connection_repository::save_blacklist(app, &users.connection_blacklist)?;
-    connection_repository::save_history(app, &users.connection_history)
+    connection_repository::save_blacklist(app, &users.connection_blacklist)
 }
 fn apply_business(app: &AppHandle, business: &BusinessData) -> Result<(), String> {
     let next_order_id = next_free(business.next_order_id, business.orders.iter().map(|o| o.id));
@@ -225,9 +220,9 @@ fn apply_business(app: &AppHandle, business: &BusinessData) -> Result<(), String
         pricing.custom_currencies.clone(),
     )?;
     pricing_repository::save_denominations(app, pricing.denominations.clone())?;
-    pricing_repository::update_history(app, |history| *history = pricing.history.clone())?;
-    pricing_repository::update_log(app, |log| *log = pricing.log.clone())?;
-    stock_repository::save(app, &business.stock)?;
+    let mut stock = stock_repository::load(app);
+    stock.quantities = business.stock.quantities.clone();
+    stock_repository::save(app, &stock)?;
     report_repository::save(app, &business.reports)
 }
 fn apply_package(app: &AppHandle, package: &ExportPackage) -> Result<bool, String> {

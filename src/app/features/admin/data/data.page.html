@@ -1,45 +1,91 @@
 <div class="max-w-3xl mx-auto space-y-6">
   <h2 class="text-lg font-semibold text-[#1A1A1A]">{{ 'Gestion des données' | t }}</h2>
-  <section aria-labelledby="export-heading" class="bg-white border border-gray-200 rounded-xl p-5 sm:p-6">
-    <div class="mb-4">
-      <h2 id="export-heading" class="text-base font-semibold text-[#1A1A1A]">
-        {{ 'Exportation des données' | t }}
-      </h2>
+  <div class="space-y-4">
+    <div>
+      <h3 class="text-base font-semibold text-[#1A1A1A]">{{ 'Sauvegarde et restauration' | t }}</h3>
       <p class="text-xs text-gray-400 mt-0.5">
-        {{ 'Les données choisies sont enregistrées dans un seul fichier chiffré.' | t }}
+        {{ 'Pour sauvegarder, changer d\'appareil ou synchroniser vos données.' | t }}
       </p>
     </div>
-    <div class="space-y-2">
-      @for (category of categories; track category.id) {
-      <label class="flex items-start gap-3 border border-gray-100 bg-gray-50 rounded-lg px-4 py-3 cursor-pointer">
-        <input type="checkbox" [checked]="selected()[category.id]" (change)="toggle(category.id)"
-          class="mt-0.5 h-4 w-4 accent-[#1E3A5F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A5F]" />
-        <span>
-          <span class="block text-sm font-semibold text-[#1A1A1A]">{{ category.label | t }}</span>
-          <span class="block text-xs text-gray-400 mt-0.5">{{ category.hint | t }}</span>
-        </span>
-      </label>
-      }
-    </div>
-    <div class="mt-4">
-      <button type="button" app-button (click)="startExport()" [disabled]="!canExport() || busy()">
-        {{ 'Exporter' | t }}
+    <section aria-labelledby="export-heading" class="bg-white border border-gray-200 rounded-xl p-5 sm:p-6">
+      <div class="mb-4">
+        <h4 id="export-heading" class="text-base font-semibold text-[#1A1A1A]">
+          {{ 'Exportation des données' | t }}
+        </h4>
+        <p class="text-xs text-gray-400 mt-0.5">
+          {{ 'Les données choisies sont enregistrées dans un seul fichier chiffré, sans historique ni journaux.' | t }}
+        </p>
+      </div>
+      <div class="space-y-2">
+        @for (category of categories; track category.id) {
+        <label class="flex items-start gap-3 border border-gray-100 bg-gray-50 rounded-lg px-4 py-3 cursor-pointer select-none">
+          <input type="checkbox" [checked]="selected()[category.id]" (change)="toggle(category.id)"
+            class="mt-0.5 h-4 w-4 cursor-pointer accent-[#1E3A5F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A5F]" />
+          <span>
+            <span class="block text-sm font-semibold text-[#1A1A1A]">{{ category.label | t }}</span>
+            <span class="block text-xs text-gray-400 mt-0.5">{{ category.hint | t }}</span>
+          </span>
+        </label>
+        }
+      </div>
+      <div class="mt-4">
+        <button type="button" app-button (click)="startExport()" [disabled]="!canExport() || busy()">
+          {{ 'Exporter' | t }}
+        </button>
+      </div>
+    </section>
+    <section aria-labelledby="import-heading" class="bg-white border border-gray-200 rounded-xl p-5 sm:p-6">
+      <div class="mb-4">
+        <h4 id="import-heading" class="text-base font-semibold text-[#1A1A1A]">
+          {{ 'Importation des données' | t }}
+        </h4>
+        <p class="text-xs text-gray-400 mt-0.5">
+          {{ 'Restaurez les données d\'un fichier exporté précédemment.' | t }}
+        </p>
+      </div>
+      <button type="button" app-button variant="outline" (click)="startImport()" [disabled]="busy()">
+        {{ 'Choisir un fichier' | t }}
       </button>
-    </div>
-  </section>
-  <section aria-labelledby="import-heading" class="bg-white border border-gray-200 rounded-xl p-5 sm:p-6">
-    <div class="mb-4">
-      <h2 id="import-heading" class="text-base font-semibold text-[#1A1A1A]">
-        {{ 'Importation des données' | t }}
-      </h2>
+    </section>
+  </div>
+  <div class="space-y-4">
+    <div>
+      <h3 class="text-base font-semibold text-[#1A1A1A]">{{ 'Historique et journaux' | t }}</h3>
       <p class="text-xs text-gray-400 mt-0.5">
-        {{ 'Restaurez les données d\'un fichier exporté précédemment.' | t }}
+        {{ 'Vue d\'ensemble et exportation des historiques et journaux au format Excel.' | t }}
       </p>
     </div>
-    <button type="button" app-button variant="outline" (click)="startImport()" [disabled]="busy()">
-      {{ 'Choisir un fichier' | t }}
-    </button>
-  </section>
+    <section aria-labelledby="history-heading" class="bg-white border border-gray-200 rounded-xl p-5 sm:p-6">
+      <div class="mb-4">
+        <h4 id="history-heading" class="text-base font-semibold text-[#1A1A1A]">
+          {{ 'Exportation de l\'historique' | t }}
+        </h4>
+        <p class="text-xs text-gray-400 mt-0.5">
+          {{ 'Les historiques choisis sont enregistrés dans un classeur Excel non chiffré.' | t }}
+        </p>
+      </div>
+      <div class="space-y-2">
+        @for (category of historyCategories; track category.id) {
+        <label class="flex items-start gap-3 border border-gray-100 bg-gray-50 rounded-lg px-4 py-3 cursor-pointer select-none">
+          <input type="checkbox" [checked]="historySelected()[category.id]" (change)="toggleHistory(category.id)"
+            class="mt-0.5 h-4 w-4 cursor-pointer accent-[#1E3A5F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A5F]" />
+          <span class="flex-1">
+            <span class="block text-sm font-semibold text-[#1A1A1A]">{{ category.label | t }}</span>
+            <span class="block text-xs text-gray-400 mt-0.5">{{ category.hint | t }}</span>
+          </span>
+          @if (historyCount(category.id) !== null) {
+          <span class="text-sm font-semibold text-[#1A1A1A] tabular-nums">{{ historyCount(category.id) }}</span>
+          }
+        </label>
+        }
+      </div>
+      <div class="mt-4">
+        <button type="button" app-button (click)="startHistoryExport()" [disabled]="!canExportHistory() || busy()">
+          {{ 'Exporter' | t }}
+        </button>
+      </div>
+    </section>
+  </div>
   <p role="status" aria-live="polite" class="text-sm"
     [class.text-red-600]="errorText()" [class.text-emerald-600]="!errorText()">
     @if (errorText()) {
@@ -110,6 +156,24 @@
     </button>
     <button type="button" app-button class="flex-1" (click)="confirmExport()"
       [disabled]="!canConfirmExport()" [attr.aria-busy]="busy()">
+      {{ 'Enregistrer le fichier' | t }}
+    </button>
+  </div>
+</app-modal>
+}
+@if (historyPending(); as pending) {
+<app-modal variant="fixed-dialog" heading="Confirmer l'exportation" headingId="history-confirm-heading"
+  (closed)="cancelHistoryExport()">
+  <p class="text-sm text-gray-600 mb-4">{{ 'Le classeur contiendra les historiques suivants.' | t }}</p>
+  <ng-container *ngTemplateOutlet="summary; context: { $implicit: pending.groups }" />
+  <ng-container *ngTemplateOutlet="adminPassword" />
+  <ng-container *ngTemplateOutlet="authMessage" />
+  <div class="flex items-center gap-2 mt-5">
+    <button type="button" app-button variant="outline" class="flex-1" (click)="cancelHistoryExport()" [disabled]="busy()">
+      {{ 'Annuler' | t }}
+    </button>
+    <button type="button" app-button class="flex-1" (click)="confirmHistoryExport()"
+      [disabled]="!canConfirmHistoryExport()" [attr.aria-busy]="busy()">
       {{ 'Enregistrer le fichier' | t }}
     </button>
   </div>

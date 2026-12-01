@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, OnDestroy, computed, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { APP_SLUG } from '../../../core/config/app.constants';
 import { currentDateTimeIso } from '../../../core/display/datetime-settings';
@@ -9,12 +9,19 @@ import { translate } from '../../../core/i18n/translate';
 import { ipcSaveDialog } from '../../../core/ipc/tauri-ipc';
 import {
   applyImport,
+  getHistoryOverview,
   inspectImport,
   pickImportFile,
   prepareExport,
+  prepareHistoryExport,
   saveExportFile,
 } from '../../../data/transfer/transfer.api';
-import type { DataCategory, DataSummary } from '../../../data/transfer/transfer.model';
+import type {
+  DataCategory,
+  DataSummary,
+  HistoryCategory,
+  HistorySummary,
+} from '../../../data/transfer/transfer.model';
 import { summaryGroups, type SummaryGroup } from '../../../data/transfer/transfer.summary';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { Button } from '../../../shared/ui/button/button';
@@ -31,6 +38,16 @@ interface PendingExport {
   categories: DataCategory[];
   groups: SummaryGroup[];
 }
+interface HistoryOption {
+  id: HistoryCategory;
+  label: string;
+  hint: string;
+}
+interface PendingHistoryExport {
+  path: string;
+  categories: HistoryCategory[];
+  groups: SummaryGroup[];
+}
 interface PendingImport {
   path: string;
   groups: SummaryGroup[] | null;
@@ -39,7 +56,7 @@ const CATEGORIES: CategoryOption[] = [
   {
     id: 'users',
     label: 'Données utilisateurs',
-    hint: 'Historique, journaux et toutes les informations liées aux utilisateurs.',
+    hint: 'Comptes et liste noire des utilisateurs.',
   },
   {
     id: 'application',
@@ -50,6 +67,23 @@ const CATEGORIES: CategoryOption[] = [
     id: 'business',
     label: 'Données commerciales',
     hint: 'Commandes, prix, paiements, stock, ventes, rapports et toute autre donnée métier.',
+  },
+];
+const HISTORY_CATEGORIES: HistoryOption[] = [
+  {
+    id: 'connections',
+    label: 'Historique des connexions',
+    hint: 'Connexions, déconnexions et refus des appareils.',
+  },
+  {
+    id: 'prices',
+    label: 'Historique des prix',
+    hint: 'Ajustements de prix appliqués et journal des modifications de tarifs.',
+  },
+  {
+    id: 'stock',
+    label: 'Historique du stock',
+    hint: 'Modifications de disponibilité et de quantité du stock.',
   },
 ];
 const RELAUNCH_DELAY_MS = 2000;
@@ -78,14 +112,22 @@ function rawError(e: unknown, fallback: string): string {
   standalone: true,
   templateUrl: './data.page.html',
 })
-export class DataPage implements OnDestroy {
+export class DataPage implements OnInit, OnDestroy {
   readonly categories = CATEGORIES;
+  readonly historyCategories = HISTORY_CATEGORIES;
   readonly selected = signal<Record<DataCategory, boolean>>({
     users: false,
     application: false,
     business: false,
   });
+  readonly historySelected = signal<Record<HistoryCategory, boolean>>({
+    connections: false,
+    prices: false,
+    stock: false,
+  });
+  readonly historyOverview = signal<HistorySummary | null>(null);
   readonly canExport = computed(() => Object.values(this.selected()).some(Boolean));
+  readonly canExportHistory = computed(() => Object.values(this.historySelected()).some(Boolean));
   readonly busy = signal(false);
   readonly errorText = signal('');
   readonly authError = signal('');
@@ -101,6 +143,9 @@ export class DataPage implements OnDestroy {
       this.password().length > 0 &&
       this.filePassword().length >= MIN_FILE_PASSWORD_LEN,
   );
+  readonly canConfirmHistoryExport = computed(
+    () => !this.busy() && !this.locked() && this.password().length > 0,
+  );
   readonly canConfirmImport = computed(
     () => !this.busy() && !this.locked() && this.password().length > 0 && this.filePassword().length > 0,
   );
@@ -110,11 +155,87 @@ export class DataPage implements OnDestroy {
   readonly restarting = signal(false);
   readonly exportPending = signal<PendingExport | null>(null);
   readonly importPending = signal<PendingImport | null>(null);
+  readonly historyPending = signal<PendingHistoryExport | null>(null);
   private relaunchTimer: ReturnType<typeof setTimeout> | null = null;
+  ngOnInit(): void {
+    void this.loadHistoryOverview();
+  }
   ngOnDestroy(): void {
     if (this.relaunchTimer !== null) {
       clearTimeout(this.relaunchTimer);
       this.relaunchTimer = null;
+    }
+  }
+  toggleHistory(id: HistoryCategory): void {
+    this.historySelected.update((current) => ({ ...current, [id]: !current[id] }));
+  }
+  historyCount(id: HistoryCategory): number | null {
+    const overview = this.historyOverview();
+    if (!overview) return null;
+    if (id === 'connections') return overview.connections;
+    if (id === 'stock') return overview.stock;
+    return (overview.price_history ?? 0) + (overview.price_log ?? 0);
+  }
+  async startHistoryExport(): Promise<void> {
+    if (this.busy() || !this.canExportHistory()) return;
+    this.clearMessages();
+    const chosen = HISTORY_CATEGORIES.map((c) => c.id).filter((id) => this.historySelected()[id]);
+    this.busy.set(true);
+    try {
+      const path = await ipcSaveDialog({
+        defaultPath: `${APP_SLUG}-history-${currentDateTimeIso()}.xlsx`,
+        filters: [{ name: translate('Classeur Excel'), extensions: ['xlsx'] }],
+      });
+      if (!path) return;
+      this.historyPending.set({
+        path,
+        categories: chosen,
+        groups: [
+          {
+            title: 'Historique et journaux',
+            rows: HISTORY_CATEGORIES.filter((c) => chosen.includes(c.id)).map((c) => ({
+              label: c.label,
+              value: this.historyCount(c.id) ?? 0,
+            })),
+          },
+        ],
+      });
+    } catch (e) {
+      this.errorText.set(errorMessage(e, EXPORT_ERROR));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+  async confirmHistoryExport(): Promise<void> {
+    const pending = this.historyPending();
+    if (!pending || !this.canConfirmHistoryExport()) return;
+    this.authError.set('');
+    this.busy.set(true);
+    try {
+      const prepared = await prepareHistoryExport(pending.categories, this.password());
+      await saveExportFile(pending.path, prepared.data);
+      this.historyPending.set(null);
+      this.showPassword.set(false);
+      this.notice.set(translate('Exportation terminée.'));
+    } catch (e) {
+      this.authError.set(rawError(e, SAVE_ERROR));
+    } finally {
+      this.clearSecrets();
+      this.busy.set(false);
+    }
+  }
+  cancelHistoryExport(): void {
+    if (this.busy()) return;
+    this.historyPending.set(null);
+    this.authError.set('');
+    this.clearSecrets();
+    this.showPassword.set(false);
+  }
+  private async loadHistoryOverview(): Promise<void> {
+    try {
+      this.historyOverview.set(await getHistoryOverview());
+    } catch (e) {
+      this.errorText.set(errorMessage(e, EXPORT_ERROR));
     }
   }
   toggle(id: DataCategory): void {

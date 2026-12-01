@@ -1,6 +1,76 @@
+import { translate } from '../../core/i18n/translate';
 import { ipcInvoke } from '../../core/ipc/tauri-ipc';
 import { getStoredUsername } from '../../core/storage/local-storage';
-import type { DataCategory, DataSummary, ExportPrepared, ImportApplied, ImportPicked } from './transfer.model';
+import type {
+  DataCategory,
+  DataSummary,
+  ExportPrepared,
+  HistoryCategory,
+  HistoryExportPrepared,
+  HistorySummary,
+  ImportApplied,
+  ImportPicked,
+} from './transfer.model';
+const HISTORY_EXPORT_LABELS = [
+  'Action',
+  'Administrateur',
+  'Adresse',
+  'Ajustement',
+  'Approuvée',
+  'Après',
+  'Article',
+  'Avant',
+  'Bloquée',
+  'Caissier',
+  'Catégorie',
+  'Comptoir',
+  'Connexion',
+  'Date',
+  'Demande',
+  'Demandée',
+  'Devise',
+  'Devise modifiée',
+  'Disponibilité',
+  'Déconnectée',
+  'Déconnexion',
+  'Déconnexion automatique',
+  'En ligne',
+  'Historique des connexions',
+  'Historique des prix',
+  'Historique du stock',
+  'ID',
+  'Identifiant administrateur',
+  'Identifiant appareil',
+  'Identifiant article',
+  'Identifiant compte',
+  'Identifiant comptoir',
+  'Identifiant tarif',
+  'Journal des prix',
+  'Machine',
+  'Majoration',
+  'Majoration/réduction ajoutée',
+  'Non',
+  'N° commande',
+  'Oui',
+  'Pic',
+  'Plus bas',
+  'Plus haut',
+  'Prix appliqué',
+  'Prix modifié',
+  'Prix normal',
+  'Produit',
+  'Quantité',
+  'Refusée',
+  'Réduction',
+  'Service',
+  'Statut',
+  'Stock épuisé',
+  'Type',
+  'Utilisateur',
+];
+function historyExportLabels(): Record<string, string> {
+  return Object.fromEntries(HISTORY_EXPORT_LABELS.map((label) => [label, translate(label)]));
+}
 export function prepareExport(
   categories: DataCategory[],
   password: string,
@@ -47,5 +117,20 @@ export function restoreImport(
     username,
     password,
     file_password: filePassword,
+  });
+}
+export function getHistoryOverview(): Promise<HistorySummary> {
+  return ipcInvoke<HistorySummary>('data', { method: 'history_overview' });
+}
+export function prepareHistoryExport(
+  categories: HistoryCategory[],
+  password: string,
+): Promise<HistoryExportPrepared> {
+  return ipcInvoke<HistoryExportPrepared>('data', {
+    method: 'history_export',
+    categories,
+    username: getStoredUsername() ?? '',
+    password,
+    labels: historyExportLabels(),
   });
 }

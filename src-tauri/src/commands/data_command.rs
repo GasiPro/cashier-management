@@ -1,7 +1,8 @@
 use crate::app::AppState;
-use crate::models::data_transfer::DataCategory;
-use crate::services::{auth_service, data_service};
+use crate::models::data_transfer::{DataCategory, HistoryCategory};
+use crate::services::{auth_service, data_service, history_service};
 use serde::Deserialize;
+use std::collections::HashMap;
 use tauri::State;
 #[derive(Debug, Deserialize)]
 #[serde(tag = "method", rename_all = "snake_case")]
@@ -32,6 +33,14 @@ pub enum DataCommand {
         username: String,
         password: String,
         file_password: String,
+    },
+    HistoryOverview,
+    HistoryExport {
+        categories: Vec<HistoryCategory>,
+        username: String,
+        password: String,
+        #[serde(default)]
+        labels: HashMap<String, String>,
     },
 }
 #[tauri::command]
@@ -105,5 +114,26 @@ pub async fn data(
             &password,
             &file_password
         )?)),
+        DataCommand::HistoryOverview => {
+            Ok(serde_json::json!(history_service::overview(&app)))
+        }
+        DataCommand::HistoryExport {
+            categories,
+            username,
+            password,
+            labels,
+        } => {
+            auth_service::verify_admin_password(
+                &state.accounts,
+                &state.auth_attempts,
+                &username,
+                &password,
+            )?;
+            Ok(serde_json::json!(history_service::prepare_export(
+                &app,
+                &categories,
+                &labels
+            )?))
+        }
     }
 }

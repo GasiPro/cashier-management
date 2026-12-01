@@ -2,7 +2,6 @@ import type { AppMode } from '../settings/settings.model';
 export type DataCategory = 'users' | 'application' | 'business';
 export interface UsersSummary {
   accounts: number;
-  connection_history: number;
   blacklist: number;
 }
 export interface ApplicationSummary {
@@ -13,9 +12,7 @@ export interface ApplicationSummary {
 export interface BusinessSummary {
   orders: number;
   pricing_items: number;
-  price_entries: number;
   stock_items: number;
-  stock_history: number;
   reports: number;
 }
 export interface DataSummary {
@@ -34,4 +31,15 @@ export interface ImportPicked {
 export interface ImportApplied {
   summary: DataSummary;
   restart_required: boolean;
+}
+export type HistoryCategory = 'connections' | 'prices' | 'stock';
+export interface HistorySummary {
+  connections: number | null;
+  price_history: number | null;
+  price_log: number | null;
+  stock: number | null;
+}
+export interface HistoryExportPrepared {
+  summary: HistorySummary;
+  data: number[];
 }

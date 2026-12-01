@@ -1,11 +1,11 @@
 use crate::models::account::StoredAccount;
-use crate::models::connection::{BlacklistEntry, ConnectionHistoryEntry};
+use crate::models::connection::BlacklistEntry;
 use crate::models::order::Order;
-use crate::models::pricing::{Currency, PriceHistoryEntry, PriceLogEntry, ServiceItem};
+use crate::models::pricing::{Currency, ServiceItem};
 use crate::models::report::Report;
 use crate::models::setting::{AppMode, AppSettings};
-use crate::models::stock::StockData;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 pub const EXPORT_FORMAT: &str = "gasipro-data-export";
 pub const EXPORT_VERSION: u32 = 1;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,7 +18,6 @@ pub enum DataCategory {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct UsersData {
     pub accounts: Vec<StoredAccount>,
-    pub connection_history: Vec<ConnectionHistoryEntry>,
     pub connection_blacklist: Vec<BlacklistEntry>,
 }
 #[derive(Debug, Serialize, Deserialize)]
@@ -31,8 +30,11 @@ pub struct PricingData {
     pub currency: String,
     pub custom_currencies: Vec<Currency>,
     pub denominations: Vec<u32>,
-    pub history: Vec<PriceHistoryEntry>,
-    pub log: Vec<PriceLogEntry>,
+}
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StockBackup {
+    pub quantities: HashMap<String, u32>,
 }
 #[derive(Debug, Serialize, Deserialize)]
 pub struct BusinessData {
@@ -40,7 +42,7 @@ pub struct BusinessData {
     pub next_order_id: i64,
     pub next_group_id: i64,
     pub pricing: PricingData,
-    pub stock: StockData,
+    pub stock: StockBackup,
     pub reports: Vec<Report>,
 }
 #[derive(Debug, Serialize, Deserialize)]
@@ -58,7 +60,6 @@ pub struct ExportPackage {
 #[derive(Debug, Clone, Serialize)]
 pub struct UsersSummary {
     pub accounts: usize,
-    pub connection_history: usize,
     pub blacklist: usize,
 }
 #[derive(Debug, Clone, Serialize)]
@@ -71,9 +72,7 @@ pub struct ApplicationSummary {
 pub struct BusinessSummary {
     pub orders: usize,
     pub pricing_items: usize,
-    pub price_entries: usize,
     pub stock_items: usize,
-    pub stock_history: usize,
     pub reports: usize,
 }
 #[derive(Debug, Clone, Serialize)]
@@ -96,4 +95,23 @@ pub struct ImportPicked {
 pub struct ImportApplied {
     pub summary: DataSummary,
     pub restart_required: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HistoryCategory {
+    Connections,
+    Prices,
+    Stock,
+}
+#[derive(Debug, Clone, Serialize)]
+pub struct HistorySummary {
+    pub connections: Option<usize>,
+    pub price_history: Option<usize>,
+    pub price_log: Option<usize>,
+    pub stock: Option<usize>,
+}
+#[derive(Debug, Serialize)]
+pub struct HistoryExportPrepared {
+    pub summary: HistorySummary,
+    pub data: Vec<u8>,
 }
