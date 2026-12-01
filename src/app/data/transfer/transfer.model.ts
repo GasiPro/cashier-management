@@ -1,5 +1,6 @@
 import type { AppMode } from '../settings/settings.model';
 export type DataCategory = 'users' | 'application' | 'business';
+export type ImportMode = 'merge' | 'replace';
 export interface UsersSummary {
   accounts: number;
   blacklist: number;

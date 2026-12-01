@@ -1,5 +1,6 @@
 use crate::app::runtime;
 use crate::config::clock;
+use crate::config::pricing_config::{MAX_CUSTOM_CURRENCIES, MAX_DENOMINATIONS};
 use crate::config::rate_limit::AttemptTracker;
 use crate::config::setting_config::{
     clamp_font_size, clamp_max_connected_devices, DATE_FORMATS, LANGUAGES, MAX_CLOCK_OFFSET_SECS,
@@ -7,11 +8,14 @@ use crate::config::setting_config::{
 };
 use crate::infrastructure::filesystem::load_binary_file;
 use crate::models::account::{AccountStatus, UserType};
+use crate::models::connection::next_blacklist_id;
 use crate::models::data_transfer::{
     ApplicationData, ApplicationSummary, BusinessData, BusinessSummary, DataCategory, DataSummary,
-    ExportPackage, ExportPrepared, ImportApplied, ImportPicked, PricingData, StockBackup,
-    UsersData, UsersSummary, EXPORT_FORMAT, EXPORT_VERSION,
+    ExportPackage, ExportPrepared, ImportApplied, ImportMode, ImportPicked, PricingData,
+    StockBackup, UsersData, UsersSummary, EXPORT_FORMAT, EXPORT_VERSION,
 };
+use crate::models::order::Order;
+use crate::models::report::Report;
 use crate::models::setting::{AppMode, AppSettings};
 use crate::repositories::order_repository::OrderApi;
 use crate::repositories::{
@@ -22,6 +26,7 @@ use crate::services::{auth_service, setting_service};
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use argon2::Argon2;
+use std::collections::HashMap;
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 const INVALID_FILE: &str = "Ce fichier n'est pas une exportation valide.";
@@ -225,16 +230,191 @@ fn apply_business(app: &AppHandle, business: &BusinessData) -> Result<(), String
     stock_repository::save(app, &stock)?;
     report_repository::save(app, &business.reports)
 }
-fn apply_package(app: &AppHandle, package: &ExportPackage) -> Result<bool, String> {
+fn merge_users(app: &AppHandle, users: &UsersData) -> Result<(), String> {
+    let mut accounts = account_repository::load(app);
+    for incoming in &users.accounts {
+        let known = accounts.iter().any(|a| {
+            (!incoming.id.is_empty() && a.id == incoming.id)
+                || a.username.eq_ignore_ascii_case(&incoming.username)
+        });
+        if !known {
+            accounts.push(incoming.clone());
+        }
+    }
+    account_repository::save(app, &accounts)?;
+    let mut blacklist = connection_repository::load_blacklist(app);
+    for incoming in &users.connection_blacklist {
+        let known = blacklist.iter().any(|e| {
+            e.entry_type == incoming.entry_type && e.value.eq_ignore_ascii_case(&incoming.value)
+        });
+        if !known {
+            let mut entry = incoming.clone();
+            entry.id = next_blacklist_id();
+            blacklist.push(entry);
+        }
+    }
+    connection_repository::save_blacklist(app, &blacklist)
+}
+fn merge_application(app: &AppHandle, application: &ApplicationData) -> Result<(), String> {
+    let mut settings = setting_repository::load(app);
+    for (key, prefs) in &application.settings.users {
+        settings
+            .users
+            .entry(key.clone())
+            .or_insert_with(|| prefs.clone());
+    }
+    setting_repository::save(app, &settings)
+}
+fn merge_orders(
+    orders: &mut Vec<Order>,
+    incoming: &[Order],
+    next_id: &mut i64,
+    next_group_id: &mut i64,
+) {
+    let known = orders.len();
+    let same = |a: &Order, b: &Order| a.id == b.id && a.created_at == b.created_at;
+    let mut groups: HashMap<i64, i64> = incoming
+        .iter()
+        .filter_map(|o| {
+            orders[..known]
+                .iter()
+                .find(|c| same(c, o))
+                .map(|c| (o.group_id, c.group_id))
+        })
+        .collect();
+    for order in incoming {
+        if orders[..known].iter().any(|c| same(c, order)) {
+            continue;
+        }
+        let mut added = order.clone();
+        if orders[..known].iter().any(|c| c.id == order.id) {
+            added.id = *next_id;
+            *next_id += 1;
+        }
+        added.group_id = *groups.entry(order.group_id).or_insert_with(|| {
+            if orders[..known].iter().any(|c| c.group_id == order.group_id) {
+                *next_group_id += 1;
+                *next_group_id - 1
+            } else {
+                order.group_id
+            }
+        });
+        orders.push(added);
+    }
+}
+fn merge_pricing(app: &AppHandle, pricing: &PricingData) -> Result<Vec<String>, String> {
+    let mut items = pricing_repository::load(app).unwrap_or_default();
+    let mut added = Vec::new();
+    for item in &pricing.items {
+        let known = items.iter().any(|i| {
+            i.id == item.id
+                || (i.item_type == item.item_type
+                    && i.category.eq_ignore_ascii_case(&item.category)
+                    && i.label.eq_ignore_ascii_case(&item.label))
+        });
+        if !known {
+            added.push(item.id.clone());
+            items.push(item.clone());
+        }
+    }
+    pricing_repository::save(app, &items)?;
+    let (selected, mut custom) = pricing_repository::load_currency(app);
+    for currency in &pricing.custom_currencies {
+        let known = custom
+            .iter()
+            .any(|c| c.code.eq_ignore_ascii_case(&currency.code));
+        if !known && custom.len() < MAX_CUSTOM_CURRENCIES {
+            custom.push(currency.clone());
+        }
+    }
+    pricing_repository::save_currency(app, selected, custom)?;
+    let mut denominations = pricing_repository::load_denominations(app);
+    for value in &pricing.denominations {
+        if !denominations.contains(value) && denominations.len() < MAX_DENOMINATIONS {
+            denominations.push(*value);
+        }
+    }
+    denominations.sort_unstable_by(|a, b| b.cmp(a));
+    pricing_repository::save_denominations(app, denominations)?;
+    Ok(added)
+}
+fn merge_reports(app: &AppHandle, incoming: &[Report]) -> Result<(), String> {
+    let mut reports = report_repository::load(app);
+    let known = reports.len();
+    let mut next_id = next_free(1, reports.iter().chain(incoming).map(|r| r.id));
+    for report in incoming {
+        let current = &reports[..known];
+        let same = |r: &Report| {
+            r.id == report.id
+                && r.created_at == report.created_at
+                && r.cashier_username == report.cashier_username
+        };
+        if current.iter().any(|r| same(r)) {
+            continue;
+        }
+        let mut added = report.clone();
+        if current.iter().any(|r| r.id == report.id) {
+            added.id = next_id;
+            next_id += 1;
+        }
+        reports.push(added);
+    }
+    report_repository::save(app, &reports)
+}
+fn merge_business(app: &AppHandle, business: &BusinessData) -> Result<(), String> {
+    let mut orders = OrderApi::load_orders(app);
+    let mut next_order_id = next_free(
+        OrderApi::load_next_id(app).max(business.next_order_id),
+        orders.iter().chain(&business.orders).map(|o| o.id),
+    );
+    let mut next_group_id = next_free(
+        OrderApi::load_next_group_id(app).max(business.next_group_id),
+        orders.iter().chain(&business.orders).map(|o| o.group_id),
+    );
+    merge_orders(
+        &mut orders,
+        &business.orders,
+        &mut next_order_id,
+        &mut next_group_id,
+    );
+    OrderApi::persist(app, &orders, next_order_id, next_group_id)?;
+    let added_items = merge_pricing(app, &business.pricing)?;
+    let mut stock = stock_repository::load(app);
+    for id in added_items {
+        if let Some(quantity) = business.stock.quantities.get(&id) {
+            stock.quantities.entry(id).or_insert(*quantity);
+        }
+    }
+    stock_repository::save(app, &stock)?;
+    merge_reports(app, &business.reports)
+}
+fn apply_package(
+    app: &AppHandle,
+    package: &ExportPackage,
+    mode: ImportMode,
+) -> Result<bool, String> {
     let previous_mode = setting_service::load_mode(app);
+    let merge = mode == ImportMode::Merge;
     if let Some(users) = &package.users {
-        apply_users(app, users)?;
+        if merge {
+            merge_users(app, users)?;
+        } else {
+            apply_users(app, users)?;
+        }
     }
     if let Some(application) = &package.application {
-        setting_repository::save(app, &application.settings)?;
+        if merge {
+            merge_application(app, application)?;
+        } else {
+            setting_repository::save(app, &application.settings)?;
+        }
     }
     if let Some(business) = &package.business {
-        apply_business(app, business)?;
+        if merge {
+            merge_business(app, business)?;
+        } else {
+            apply_business(app, business)?;
+        }
     }
     Ok(match (previous_mode, setting_service::load_mode(app)) {
         (Some(AppMode::Caisse), Some(AppMode::Caisse)) => {
@@ -317,9 +497,10 @@ pub fn apply_import(
     app: &AppHandle,
     path: String,
     file_password: &str,
+    mode: ImportMode,
 ) -> Result<ImportApplied, String> {
     let package = read_package(path, file_password)?;
-    let restart_required = apply_package(app, &package)?;
+    let restart_required = apply_package(app, &package, mode)?;
     Ok(ImportApplied {
         summary: summarize(&package),
         restart_required,
@@ -344,7 +525,7 @@ pub(crate) fn restore_import(
     let package = read_package(path, file_password)?;
     let users = ensure_restorable(&package)?;
     auth_service::verify_backup_admin(&users.accounts, auth_attempts, username, password)?;
-    let restart_required = apply_package(app, &package)?;
+    let restart_required = apply_package(app, &package, ImportMode::Replace)?;
     Ok(ImportApplied {
         summary: summarize(&package),
         restart_required,

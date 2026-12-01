@@ -9,6 +9,7 @@ import type {
   HistoryExportPrepared,
   HistorySummary,
   ImportApplied,
+  ImportMode,
   ImportPicked,
 } from './transfer.model';
 const HISTORY_EXPORT_LABELS = [
@@ -93,13 +94,19 @@ export function pickImportFile(): Promise<ImportPicked | null> {
 export function inspectImport(path: string, filePassword: string): Promise<DataSummary> {
   return ipcInvoke<DataSummary>('data', { method: 'import_inspect', path, file_password: filePassword });
 }
-export function applyImport(path: string, password: string, filePassword: string): Promise<ImportApplied> {
+export function applyImport(
+  path: string,
+  password: string,
+  filePassword: string,
+  mode: ImportMode,
+): Promise<ImportApplied> {
   return ipcInvoke<ImportApplied>('data', {
     method: 'import_apply',
     path,
     username: getStoredUsername() ?? '',
     password,
     file_password: filePassword,
+    mode,
   });
 }
 export function inspectRestore(path: string, filePassword: string): Promise<DataSummary> {

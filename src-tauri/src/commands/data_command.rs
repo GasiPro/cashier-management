@@ -1,5 +1,5 @@
 use crate::app::AppState;
-use crate::models::data_transfer::{DataCategory, HistoryCategory};
+use crate::models::data_transfer::{DataCategory, HistoryCategory, ImportMode};
 use crate::services::{auth_service, data_service, history_service};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -23,6 +23,8 @@ pub enum DataCommand {
         username: String,
         password: String,
         file_password: String,
+        #[serde(default)]
+        mode: ImportMode,
     },
     RestoreInspect {
         path: String,
@@ -81,6 +83,7 @@ pub async fn data(
             username,
             password,
             file_password,
+            mode,
         } => {
             auth_service::verify_admin_password(
                 &state.accounts,
@@ -91,7 +94,8 @@ pub async fn data(
             Ok(serde_json::json!(data_service::apply_import(
                 &app,
                 path,
-                &file_password
+                &file_password,
+                mode
             )?))
         }
         DataCommand::RestoreInspect {

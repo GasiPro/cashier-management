@@ -21,6 +21,7 @@ import type {
   DataSummary,
   HistoryCategory,
   HistorySummary,
+  ImportMode,
 } from '../../../data/transfer/transfer.model';
 import { summaryGroups, type SummaryGroup } from '../../../data/transfer/transfer.summary';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
@@ -146,8 +147,14 @@ export class DataPage implements OnInit, OnDestroy {
   readonly canConfirmHistoryExport = computed(
     () => !this.busy() && !this.locked() && this.password().length > 0,
   );
+  readonly importMode = signal<ImportMode | null>(null);
   readonly canConfirmImport = computed(
-    () => !this.busy() && !this.locked() && this.password().length > 0 && this.filePassword().length > 0,
+    () =>
+      !this.busy() &&
+      !this.locked() &&
+      this.importMode() !== null &&
+      this.password().length > 0 &&
+      this.filePassword().length > 0,
   );
   readonly canInspectImport = computed(() => !this.busy() && this.filePassword().length > 0);
   readonly showPassword = signal(false);
@@ -318,11 +325,12 @@ export class DataPage implements OnInit, OnDestroy {
   }
   async confirmImport(): Promise<void> {
     const pending = this.importPending();
-    if (!pending?.groups || !this.canConfirmImport()) return;
+    const mode = this.importMode();
+    if (!pending?.groups || !mode || !this.canConfirmImport()) return;
     this.authError.set('');
     this.busy.set(true);
     try {
-      await applyImport(pending.path, this.password(), this.filePassword());
+      await applyImport(pending.path, this.password(), this.filePassword(), mode);
     } catch (e) {
       this.authError.set(rawError(e, IMPORT_ERROR));
       this.password.set('');
@@ -333,15 +341,30 @@ export class DataPage implements OnInit, OnDestroy {
     this.showPassword.set(false);
     this.busy.set(false);
     this.importPending.set(null);
+    this.importMode.set(null);
     this.notice.set(translate('Données importées.'));
     this.restarting.set(true);
     this.relaunchTimer = setTimeout(() => {
       void relaunch();
     }, RELAUNCH_DELAY_MS);
   }
+  chooseImportMode(mode: ImportMode): void {
+    if (this.busy()) return;
+    this.authError.set('');
+    this.password.set('');
+    this.importMode.set(mode);
+  }
+  backImport(): void {
+    if (this.busy()) return;
+    this.importMode.set(null);
+    this.authError.set('');
+    this.password.set('');
+    this.showPassword.set(false);
+  }
   cancelImport(): void {
     if (this.busy()) return;
     this.importPending.set(null);
+    this.importMode.set(null);
     this.authError.set('');
     this.clearSecrets();
     this.showPassword.set(false);

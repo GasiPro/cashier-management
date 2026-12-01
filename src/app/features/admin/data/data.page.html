@@ -183,21 +183,50 @@
 <app-modal variant="fixed-dialog" heading="Confirmer l'importation" headingId="import-confirm-heading"
   (closed)="cancelImport()">
   @if (pending.groups; as groups) {
-  <p class="text-sm text-gray-600 mb-4">
-    {{ 'Les données suivantes remplaceront les données actuelles correspondantes. L\'app redémarrera ensuite.' | t }}
-  </p>
+  @if (importMode(); as mode) {
+  <div role="alert" class="border rounded-lg px-4 py-3 text-sm mb-4"
+    [class]="mode === 'replace' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-amber-50 border-amber-200 text-amber-800'">
+    {{ (mode === 'replace'
+      ? 'Les données actuelles couvertes par ce fichier seront effacées, puis remplacées. Action irréversible. L\'app redémarrera ensuite.'
+      : 'Les données actuelles sont conservées et celles du fichier sont ajoutées. Action irréversible. L\'app redémarrera ensuite.') | t }}
+  </div>
   <ng-container *ngTemplateOutlet="summary; context: { $implicit: groups }" />
   <ng-container *ngTemplateOutlet="adminPassword" />
   <ng-container *ngTemplateOutlet="authMessage" />
   <div class="flex items-center gap-2 mt-5">
-    <button type="button" app-button variant="outline" class="flex-1" (click)="cancelImport()" [disabled]="busy()">
-      {{ 'Annuler' | t }}
+    <button type="button" app-button variant="outline" class="flex-1" (click)="backImport()" [disabled]="busy()">
+      {{ 'Retour' | t }}
     </button>
-    <button type="button" app-button variant="danger" class="flex-1" (click)="confirmImport()"
-      [disabled]="!canConfirmImport()" [attr.aria-busy]="busy()">
-      {{ 'Appliquer les données' | t }}
+    <button type="button" app-button class="flex-1" [variant]="mode === 'replace' ? 'danger' : 'primary'"
+      (click)="confirmImport()" [disabled]="!canConfirmImport()" [attr.aria-busy]="busy()">
+      {{ (mode === 'replace' ? 'Confirmer le remplacement' : 'Confirmer la fusion') | t }}
     </button>
   </div>
+  } @else {
+  <p class="text-sm text-gray-600 mb-4">{{ 'Choisissez comment importer ces données.' | t }}</p>
+  <ng-container *ngTemplateOutlet="summary; context: { $implicit: groups }" />
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
+    <div>
+      <button type="button" app-button variant="outline" class="w-full" (click)="chooseImportMode('merge')"
+        [disabled]="busy()">
+        {{ 'Fusionner' | t }}
+      </button>
+      <p class="text-xs text-gray-400 mt-1.5">{{ 'Garde les données actuelles et ajoute les nouvelles.' | t }}</p>
+    </div>
+    <div>
+      <button type="button" app-button variant="danger" class="w-full" (click)="chooseImportMode('replace')"
+        [disabled]="busy()">
+        {{ 'Remplacer' | t }}
+      </button>
+      <p class="text-xs text-gray-400 mt-1.5">{{ 'Efface les données actuelles et les remplace par la sauvegarde.' | t }}</p>
+    </div>
+  </div>
+  <div class="mt-4">
+    <button type="button" app-button variant="ghost" (click)="cancelImport()" [disabled]="busy()">
+      {{ 'Annuler' | t }}
+    </button>
+  </div>
+  }
   } @else {
   <p class="text-sm text-gray-600">{{ 'Saisissez le mot de passe du fichier pour afficher son contenu.' | t }}</p>
   <ng-container *ngTemplateOutlet="filePasswordField; context: { $implicit: false }" />

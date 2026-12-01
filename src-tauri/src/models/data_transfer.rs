@@ -87,6 +87,13 @@ pub struct ExportPrepared {
     pub summary: DataSummary,
     pub data: Vec<u8>,
 }
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportMode {
+    Merge,
+    #[default]
+    Replace,
+}
 #[derive(Debug, Serialize)]
 pub struct ImportPicked {
     pub path: String,
