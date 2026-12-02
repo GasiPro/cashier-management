@@ -16,8 +16,14 @@ export interface BusinessSummary {
   stock_items: number;
   reports: number;
 }
+export interface SourceSummary {
+  device: string;
+  username: string;
+  display_name: string;
+}
 export interface DataSummary {
   exported_at: string;
+  source: SourceSummary | null;
   users: UsersSummary | null;
   application: ApplicationSummary | null;
   business: BusinessSummary | null;

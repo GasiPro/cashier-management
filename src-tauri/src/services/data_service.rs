@@ -6,13 +6,14 @@ use crate::config::setting_config::{
     clamp_font_size, clamp_max_connected_devices, DATE_FORMATS, LANGUAGES, MAX_CLOCK_OFFSET_SECS,
     MAX_UTC_OFFSET_SECS, PRODUCT_KEY, REGIONS,
 };
-use crate::infrastructure::filesystem::load_binary_file;
+use crate::infrastructure::filesystem::{load_binary_file, machine_id, machine_name};
 use crate::models::account::{AccountStatus, UserType};
 use crate::models::connection::next_blacklist_id;
 use crate::models::data_transfer::{
     ApplicationData, ApplicationSummary, BusinessData, BusinessSummary, DataCategory, DataSummary,
-    ExportPackage, ExportPrepared, ImportApplied, ImportMode, ImportPicked, PricingData,
-    StockBackup, UsersData, UsersSummary, EXPORT_FORMAT, EXPORT_VERSION,
+    DeviceBlueprint, ExportPackage, ExportPrepared, ImportApplied, ImportMode, ImportPicked,
+    PricingData, SourceBlueprint, SourceSummary, StockBackup, UserBlueprint, UsersData,
+    UsersSummary, EXPORT_FORMAT, EXPORT_VERSION,
 };
 use crate::models::order::Order;
 use crate::models::report::Report;
@@ -121,7 +122,28 @@ fn business_data(app: &AppHandle) -> BusinessData {
         reports: report_repository::load(app),
     }
 }
-fn export_package(app: &AppHandle, categories: &[DataCategory]) -> Result<ExportPackage, String> {
+fn source_blueprint(app: &AppHandle, username: &str) -> Option<SourceBlueprint> {
+    let username = username.trim();
+    let account = account_repository::load(app)
+        .into_iter()
+        .find(|a| a.username.eq_ignore_ascii_case(username))?;
+    Some(SourceBlueprint {
+        device: DeviceBlueprint {
+            id: machine_id().map(|id| id.to_string()).unwrap_or_default(),
+            name: machine_name(),
+        },
+        user: UserBlueprint {
+            id: account.id,
+            username: account.username,
+            display_name: account.display_name,
+        },
+    })
+}
+fn export_package(
+    app: &AppHandle,
+    categories: &[DataCategory],
+    username: &str,
+) -> Result<ExportPackage, String> {
     if categories.is_empty() {
         return Err(NO_CATEGORY.to_string());
     }
@@ -130,6 +152,7 @@ fn export_package(app: &AppHandle, categories: &[DataCategory]) -> Result<Export
         format: EXPORT_FORMAT.to_string(),
         version: EXPORT_VERSION,
         exported_at: clock::now_utc().to_rfc3339(),
+        source: source_blueprint(app, username),
         users: has(DataCategory::Users).then(|| users_data(app)),
         application: has(DataCategory::Application).then(|| ApplicationData {
             settings: setting_repository::load(app),
@@ -140,6 +163,11 @@ fn export_package(app: &AppHandle, categories: &[DataCategory]) -> Result<Export
 fn summarize(package: &ExportPackage) -> DataSummary {
     DataSummary {
         exported_at: package.exported_at.clone(),
+        source: package.source.as_ref().map(|source| SourceSummary {
+            device: source.device.name.clone(),
+            username: source.user.username.clone(),
+            display_name: source.user.display_name.clone(),
+        }),
         users: package.users.as_ref().map(|users| UsersSummary {
             accounts: users.accounts.len(),
             blacklist: users.connection_blacklist.len(),
@@ -450,13 +478,14 @@ pub fn prepare_export(
     app: &AppHandle,
     categories: &[DataCategory],
     file_password: &str,
+    username: &str,
 ) -> Result<ExportPrepared, String> {
     if file_password.chars().count() < MIN_FILE_PASSWORD_LEN {
         return Err(format!(
             "Le mot de passe doit contenir au moins {MIN_FILE_PASSWORD_LEN} caractères."
         ));
     }
-    let package = export_package(app, categories)?;
+    let package = export_package(app, categories, username)?;
     let plain = serde_json::to_vec(&package).map_err(|e| e.to_string())?;
     Ok(ExportPrepared {
         summary: summarize(&package),
@@ -471,6 +500,11 @@ pub async fn pick_import(app: &AppHandle) -> Result<Option<ImportPicked>, String
         return Err(INVALID_FILE.to_string());
     }
     Ok(Some(ImportPicked { path }))
+}
+fn destroy_file(path: &str) {
+    if let Err(err) = std::fs::remove_file(path) {
+        log::warn!("Suppression de {path} impossible : {err}");
+    }
 }
 fn read_package(path: String, file_password: &str) -> Result<ExportPackage, String> {
     parse_package(&open(&load_binary_file(path)?, file_password)?)
@@ -499,8 +533,9 @@ pub fn apply_import(
     file_password: &str,
     mode: ImportMode,
 ) -> Result<ImportApplied, String> {
-    let package = read_package(path, file_password)?;
+    let package = read_package(path.clone(), file_password)?;
     let restart_required = apply_package(app, &package, mode)?;
+    destroy_file(&path);
     Ok(ImportApplied {
         summary: summarize(&package),
         restart_required,
@@ -522,10 +557,11 @@ pub(crate) fn restore_import(
     if setting_service::is_setup_complete(app) {
         return Err(ALREADY_INSTALLED.to_string());
     }
-    let package = read_package(path, file_password)?;
+    let package = read_package(path.clone(), file_password)?;
     let users = ensure_restorable(&package)?;
     auth_service::verify_backup_admin(&users.accounts, auth_attempts, username, password)?;
     let restart_required = apply_package(app, &package, ImportMode::Replace)?;
+    destroy_file(&path);
     Ok(ImportApplied {
         summary: summarize(&package),
         restart_required,

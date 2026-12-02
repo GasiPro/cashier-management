@@ -45,11 +45,29 @@ pub struct BusinessData {
     pub stock: StockBackup,
     pub reports: Vec<Report>,
 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeviceBlueprint {
+    pub id: String,
+    pub name: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserBlueprint {
+    pub id: String,
+    pub username: String,
+    pub display_name: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SourceBlueprint {
+    pub device: DeviceBlueprint,
+    pub user: UserBlueprint,
+}
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ExportPackage {
     pub format: String,
     pub version: u32,
     pub exported_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<SourceBlueprint>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub users: Option<UsersData>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -76,8 +94,15 @@ pub struct BusinessSummary {
     pub reports: usize,
 }
 #[derive(Debug, Clone, Serialize)]
+pub struct SourceSummary {
+    pub device: String,
+    pub username: String,
+    pub display_name: String,
+}
+#[derive(Debug, Clone, Serialize)]
 pub struct DataSummary {
     pub exported_at: String,
+    pub source: Option<SourceSummary>,
     pub users: Option<UsersSummary>,
     pub application: Option<ApplicationSummary>,
     pub business: Option<BusinessSummary>,

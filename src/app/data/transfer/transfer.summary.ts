@@ -9,7 +9,13 @@ export interface SummaryGroup {
 }
 export function summaryGroups(summary: DataSummary): SummaryGroup[] {
   const groups: SummaryGroup[] = [];
-  const { users, application, business } = summary;
+  const { users, application, business, source } = summary;
+  if (source) {
+    const rows: SummaryRow[] = [{ label: 'Utilisateur', value: source.username }];
+    if (source.display_name) rows.push({ label: 'Nom', value: source.display_name });
+    if (source.device) rows.unshift({ label: 'Appareil', value: source.device });
+    groups.push({ title: 'Provenance', rows });
+  }
   if (users) {
     groups.push({
       title: 'Données utilisateurs',

@@ -373,7 +373,7 @@ export class DataPage implements OnInit, OnDestroy {
     const groups = summaryGroups(summary);
     const exportedAt = new Date(summary.exported_at);
     if (!Number.isNaN(exportedAt.getTime())) {
-      groups.unshift({
+      groups.splice(summary.source ? 1 : 0, 0, {
         title: 'Fichier',
         rows: [{ label: "Date d'exportation", value: exportedAt.toLocaleString(activeLocale()) }],
       });

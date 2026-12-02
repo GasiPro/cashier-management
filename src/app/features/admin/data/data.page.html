@@ -187,8 +187,8 @@
   <div role="alert" class="border rounded-lg px-4 py-3 text-sm mb-4"
     [class]="mode === 'replace' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-amber-50 border-amber-200 text-amber-800'">
     {{ (mode === 'replace'
-      ? 'Les données actuelles couvertes par ce fichier seront effacées, puis remplacées. Action irréversible. L\'app redémarrera ensuite.'
-      : 'Les données actuelles sont conservées et celles du fichier sont ajoutées. Action irréversible. L\'app redémarrera ensuite.') | t }}
+      ? 'Les données actuelles couvertes par ce fichier seront effacées, puis remplacées. Le fichier sera détruit. Action irréversible. L\'app redémarrera ensuite.'
+      : 'Les données actuelles sont conservées et celles du fichier sont ajoutées. Le fichier sera détruit. Action irréversible. L\'app redémarrera ensuite.') | t }}
   </div>
   <ng-container *ngTemplateOutlet="summary; context: { $implicit: groups }" />
   <ng-container *ngTemplateOutlet="adminPassword" />

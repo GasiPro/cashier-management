@@ -67,7 +67,8 @@ pub async fn data(
             Ok(serde_json::json!(data_service::prepare_export(
                 &app,
                 &categories,
-                &file_password
+                &file_password,
+                &username
             )?))
         }
         DataCommand::ImportPick => Ok(serde_json::json!(data_service::pick_import(&app).await?)),

@@ -1167,8 +1167,11 @@ export const ENGLISH_PACK: LanguagePack = {
     "Efface les données actuelles et les remplace par la sauvegarde.": "Erases the current data and replaces it with the backup.",
     "Fusionner": "Merge",
     "Garde les données actuelles et ajoute les nouvelles.": "Keeps the current data and adds the new data.",
-    "Les données actuelles couvertes par ce fichier seront effacées, puis remplacées. Action irréversible. L'app redémarrera ensuite.": "The current data covered by this file will be erased, then replaced. This cannot be undone. The app will then restart.",
-    "Les données actuelles sont conservées et celles du fichier sont ajoutées. Action irréversible. L'app redémarrera ensuite.": "The current data is kept and the file's data is added. This cannot be undone. The app will then restart.",
+    "Les données actuelles couvertes par ce fichier seront effacées, puis remplacées. Le fichier sera détruit. Action irréversible. L'app redémarrera ensuite.": "The current data covered by this file will be erased, then replaced. The file will be destroyed. This cannot be undone. The app will then restart.",
+    "Les données actuelles sont conservées et celles du fichier sont ajoutées. Le fichier sera détruit. Action irréversible. L'app redémarrera ensuite.": "The current data is kept and the file's data is added. The file will be destroyed. This cannot be undone. The app will then restart.",
+    "Le fichier sera détruit après la restauration. Action irréversible.": "The file will be destroyed after the restoration. This cannot be undone.",
+    "Provenance": "From",
+    "Suppression de {path} impossible : {err}": "Cannot delete {path}: {err}",
     "Remplacer": "Replace",
   },
 };

@@ -462,7 +462,7 @@ export class SetupPage implements OnInit, OnDestroy {
     const groups = summaryGroups(backup);
     const mode = backup.application?.mode;
     if (mode) {
-      groups.unshift({
+      groups.splice(backup.source ? 1 : 0, 0, {
         title: 'Installation',
         rows: [{ label: 'Type de poste', value: translate(mode === 'caisse' ? 'Caisse' : 'Comptoir') }],
       });
