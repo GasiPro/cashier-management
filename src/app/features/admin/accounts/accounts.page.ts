@@ -18,7 +18,6 @@ import * as deviceApi from '../../../data/device/device.api';
 import {
   BlacklistEntry,
   BlacklistEntryType,
-  MAX_ALLOWED_CONNECTED_DEVICES,
   MAX_BLACKLIST_ADDR_LEN,
   MAX_BLACKLIST_REASON_LEN,
   PeerId,
@@ -71,13 +70,11 @@ export class AccountsPage implements OnInit {
   readonly blacklistTypes = BLACKLIST_TYPES;
   readonly maxBlacklistAddrLen = MAX_BLACKLIST_ADDR_LEN;
   readonly maxBlacklistReasonLen = MAX_BLACKLIST_REASON_LEN;
-  readonly maxAllowedConnectedDevices = MAX_ALLOWED_CONNECTED_DEVICES;
   @ViewChild('newAccountUsernameInput') private newAccountUsernameInput?: ElementRef<HTMLInputElement>;
   ngOnInit(): void {
     this.loadAccounts();
     this.loadActivities();
     this.loadBlacklist();
-    this.loadDevicesSetting();
   }
   accounts = signal<AccountView[]>([]);
   loadingAccounts = signal(true);
@@ -563,71 +560,6 @@ export class AccountsPage implements OnInit {
       this.removeBlacklistError.set(errorMessage(e, translate('Échec de la suppression. Réessayez.')));
     } finally {
       this.removingBlacklistId.set(null);
-    }
-  }
-  maxConnectedDevices = signal(0);
-  maxConnectedDevicesDraft = signal(0);
-  connectedDevicesCount = signal(0);
-  loadingDevicesSetting = signal(true);
-  savingDevicesSetting = signal(false);
-  devicesStatusMessage = signal('');
-  devicesStatusIsError = signal(false);
-  devicesSettingDirty = computed(() => this.maxConnectedDevicesDraft() !== this.maxConnectedDevices());
-  atDevicesCapacity = computed(
-    () => this.maxConnectedDevices() > 0 && this.connectedDevicesCount() >= this.maxConnectedDevices(),
-  );
-  private setDevicesStatus(message: string, isError: boolean): void {
-    this.devicesStatusMessage.set(message);
-    this.devicesStatusIsError.set(isError);
-  }
-  private async loadDevicesSetting(): Promise<void> {
-    this.loadingDevicesSetting.set(true);
-    try {
-      const [max, connected] = await Promise.all([deviceApi.getMaxDevices(), deviceApi.countConnectedDevices()]);
-      this.maxConnectedDevices.set(max);
-      this.maxConnectedDevicesDraft.set(max);
-      this.connectedDevicesCount.set(connected);
-    } catch (e) {
-      console.error('failed to load device settings', e);
-      this.setDevicesStatus(errorMessage(e, translate('Impossible de charger les réglages des appareils.')), true);
-    } finally {
-      this.loadingDevicesSetting.set(false);
-    }
-  }
-  decrementMaxConnectedDevices(): void {
-    this.maxConnectedDevicesDraft.update((v) => Math.max(0, v - 1));
-  }
-  incrementMaxConnectedDevices(): void {
-    this.maxConnectedDevicesDraft.update((v) => Math.min(this.maxAllowedConnectedDevices, v + 1));
-  }
-  onMaxConnectedDevicesInput(value: string): void {
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed)) return;
-    this.maxConnectedDevicesDraft.set(Math.min(this.maxAllowedConnectedDevices, Math.max(0, Math.round(parsed))));
-  }
-  resetMaxConnectedDevicesDraft(): void {
-    this.maxConnectedDevicesDraft.set(this.maxConnectedDevices());
-    this.setDevicesStatus('', false);
-  }
-  async saveMaxConnectedDevices(): Promise<void> {
-    if (!this.devicesSettingDirty() || this.savingDevicesSetting()) return;
-    this.savingDevicesSetting.set(true);
-    this.setDevicesStatus('', false);
-    try {
-      const applied = await deviceApi.setMaxDevices(this.maxConnectedDevicesDraft());
-      this.maxConnectedDevices.set(applied);
-      this.maxConnectedDevicesDraft.set(applied);
-      this.setDevicesStatus(
-        applied === 0
-          ? translate('Nombre d\'appareils illimité enregistré.')
-          : translate('Limite enregistrée : {applied} appareil{applied2} maximum.', { applied: applied, applied2: applied > 1 ? 's' : '' }),
-        false,
-      );
-    } catch (e) {
-      console.error('devices_max_set failed', e);
-      this.setDevicesStatus(errorMessage(e, translate('Échec de l\'enregistrement. Réessayez.')), true);
-    } finally {
-      this.savingDevicesSetting.set(false);
     }
   }
 }

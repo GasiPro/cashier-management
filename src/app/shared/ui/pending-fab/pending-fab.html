@@ -54,7 +54,7 @@
       @for (change of store.changes(); track change.key) {
       <li class="flex items-start gap-2 px-3 py-2.5">
         <div class="min-w-0 flex-1 space-y-1">
-          @for (line of change.counter; track $index) {
+          @for (line of change.summary ?? change.counter; track $index) {
           <p class="text-sm text-[#1A1A1A]">{{ line }}</p>
           }
           <app-badge [tone]="store.isSaved(change.key) ? 'success' : 'warning'">

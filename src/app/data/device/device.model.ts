@@ -3,6 +3,13 @@ import { translate } from '../../core/i18n/translate';
 export const MAX_BLACKLIST_ADDR_LEN = 64;
 export const MAX_BLACKLIST_REASON_LEN = 120;
 export const MAX_ALLOWED_CONNECTED_DEVICES = 50;
+export const DEFAULT_SERVER_PORT = 8080;
+export const MIN_CUSTOM_PORT = 1024;
+export const MAX_CUSTOM_PORT = 65535;
+export interface ServerPortInfo {
+  custom_port: number | null;
+  active_port: number;
+}
 export type BlacklistEntryType = 'ip' | 'account' | 'device';
 export type PeerId = string | number;
 export type ConnectionEvent = 'requested' | 'approved' | 'refused' | 'disconnected' | 'blocked';

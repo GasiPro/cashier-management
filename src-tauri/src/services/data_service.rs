@@ -3,8 +3,8 @@ use crate::config::clock;
 use crate::config::pricing_config::{MAX_CUSTOM_CURRENCIES, MAX_DENOMINATIONS};
 use crate::config::rate_limit::AttemptTracker;
 use crate::config::setting_config::{
-    clamp_font_size, clamp_max_connected_devices, DATE_FORMATS, LANGUAGES, MAX_CLOCK_OFFSET_SECS,
-    MAX_UTC_OFFSET_SECS, PRODUCT_KEY, REGIONS,
+    clamp_font_size, clamp_max_connected_devices, is_valid_custom_port, DATE_FORMATS, LANGUAGES,
+    MAX_CLOCK_OFFSET_SECS, MAX_UTC_OFFSET_SECS, PRODUCT_KEY, REGIONS,
 };
 use crate::infrastructure::filesystem::{
     config_file_path, load_binary_file, machine_id, machine_name, read_json, write_json,
@@ -209,6 +209,7 @@ fn validate_settings(settings: &mut AppSettings) -> Result<(), String> {
         return Err(INVALID_FILE.to_string());
     }
     settings.max_connected_devices = clamp_max_connected_devices(settings.max_connected_devices);
+    settings.custom_port = settings.custom_port.filter(|port| is_valid_custom_port(*port));
     for prefs in settings.users.values_mut() {
         prefs.font_size = clamp_font_size(prefs.font_size);
     }

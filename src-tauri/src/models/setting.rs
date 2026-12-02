@@ -29,6 +29,7 @@ pub struct Organization {
 #[serde(default)]
 pub struct AppSettings {
     pub max_connected_devices: u32,
+    pub custom_port: Option<u16>,
     pub mode: Option<AppMode>,
     pub organization: Option<Organization>,
     pub product_key: String,
@@ -89,6 +90,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             max_connected_devices: DEFAULT_MAX_CONNECTED_DEVICES,
+            custom_port: None,
             mode: None,
             organization: None,
             product_key: String::new(),

@@ -241,6 +241,8 @@ pub enum ServerMessage {
     Internet { data: InternetStatus },
     #[serde(rename = "notice")]
     Notice { data: Vec<String> },
+    #[serde(rename = "server_port")]
+    ServerPort { data: u16 },
     #[serde(rename = "error_protocol")]
     ProtocolError { data: String },
 }

@@ -7,6 +7,7 @@ export interface PendingChange<T = unknown> {
   payload: T;
   counter: string[];
   cashier: string[];
+  summary?: string[];
   apply: () => Promise<void>;
 }
 export type PendingPhase = 'editing' | 'saved';

@@ -1,7 +1,7 @@
 use crate::config::clock;
 use crate::config::setting_config::{
-    clamp_font_size, clamp_max_connected_devices, DATE_FORMATS, LANGUAGES, MAX_CLOCK_OFFSET_SECS,
-    MAX_ORGANIZATION_NAME_LEN, MAX_TIMEZONE_LEN, MAX_UTC_OFFSET_SECS, PRODUCT_KEY, REGIONS,
+    clamp_font_size, clamp_max_connected_devices, is_valid_custom_port, DATE_FORMATS, LANGUAGES,
+    MAX_CLOCK_OFFSET_SECS, MAX_ORGANIZATION_NAME_LEN, MAX_TIMEZONE_LEN, MAX_UTC_OFFSET_SECS, PRODUCT_KEY, REGIONS,
 };
 use crate::models::account::UserType;
 use crate::models::setting::{
@@ -271,4 +271,17 @@ pub async fn set_max_connected_devices(
         .map_err(|err| format!("Échec de l'enregistrement du paramètre : {err}"))?;
     *max_connected_devices.lock().unwrap() = clamped;
     Ok(clamped)
+}
+pub fn get_custom_port(app: &AppHandle) -> Option<u16> {
+    setting_repository::load(app)
+        .custom_port
+        .filter(|port| is_valid_custom_port(*port))
+}
+pub fn set_custom_port(app: &AppHandle, value: Option<u16>) -> Result<Option<u16>, String> {
+    if value.is_some_and(|port| !is_valid_custom_port(port)) {
+        return Err("Port invalide.".to_string());
+    }
+    update_settings(app, |settings| settings.custom_port = value)
+        .map_err(|err| format!("Échec de l'enregistrement du paramètre : {err}"))?;
+    Ok(value)
 }

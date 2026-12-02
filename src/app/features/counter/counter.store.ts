@@ -28,7 +28,7 @@ import {
 } from '../../data/order/order.utils';
 import { ServiceItem } from '../../data/pricing/pricing.model';
 import { formatRelativeDay } from '../../shared/utils/date';
-import { credentialsRuleError, isValidHostPort, stripWsScheme } from '../../shared/utils/validators';
+import { credentialsRuleError, isValidHostPort, replacePort, stripWsScheme } from '../../shared/utils/validators';
 import { BottomBarNotification } from '../../layouts/main-layout/bottom-bar/bottom-bar';
 import { translate } from '../../core/i18n/translate';
 export interface CartItem {
@@ -244,7 +244,9 @@ export class CounterStore {
       }
     });
     this.wsSubscription = this.ws.getMessages().subscribe((msg: WsMessage) => {
-      if (msg.type === 'connection_approved') {
+      if (msg.type === 'server_port') {
+        this.cashierHost = replacePort(this.cashierHost, msg.data);
+      } else if (msg.type === 'connection_approved') {
         this.wsConnected.set(true);
         this.waitingApproval.set(false);
         this.ws.send({ type: 'request_orders' });

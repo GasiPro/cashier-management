@@ -1,7 +1,7 @@
 use crate::app::AppState;
 use crate::infrastructure::filesystem;
 use crate::infrastructure::websocket::{
-    get_connected_devices_list, get_pending_requests_list, get_server_address,
+    active_port, get_connected_devices_list, get_pending_requests_list, get_server_address,
 };
 use crate::services::{connection_service, notice_service, setting_service};
 use serde::Deserialize;
@@ -45,6 +45,10 @@ pub enum ServerCommand {
     DevicesMaxGet,
     DevicesMaxSet {
         value: u32,
+    },
+    DevicesPortGet,
+    DevicesPortSet {
+        value: Option<u16>,
     },
     DevicesCount,
     DevicesGetHistory,
@@ -152,6 +156,13 @@ pub async fn server(
         ServerCommand::DevicesMaxSet { value } => Ok(serde_json::json!(
             setting_service::set_max_connected_devices(&app, &state.max_connected_devices, value)
                 .await?
+        )),
+        ServerCommand::DevicesPortGet => Ok(serde_json::json!({
+            "custom_port": setting_service::get_custom_port(&app),
+            "active_port": active_port(),
+        })),
+        ServerCommand::DevicesPortSet { value } => Ok(serde_json::json!(
+            connection_service::set_server_port(&app, &state.peers, value).await?
         )),
         ServerCommand::DevicesCount => {
             Ok(serde_json::json!(get_connected_devices_list(&state.peers)

@@ -7,6 +7,7 @@ import {
   ConnectionHistoryEntry,
   PeerId,
   PendingConnection,
+  ServerPortInfo,
 } from './device.model';
 export function getServerAddress(): Promise<string> {
   return invoke<string>('server', { command: { method: 'get_address' } });
@@ -87,6 +88,14 @@ export function getMaxDevices(): Promise<number> {
 export function setMaxDevices(value: number): Promise<number> {
   return invoke<number>('server', {
     command: { method: 'devices_max_set', value },
+  });
+}
+export function getServerPort(): Promise<ServerPortInfo> {
+  return invoke<ServerPortInfo>('server', { command: { method: 'devices_port_get' } });
+}
+export function setServerPort(value: number | null): Promise<number> {
+  return invoke<number>('server', {
+    command: { method: 'devices_port_set', value },
   });
 }
 export function countConnectedDevices(): Promise<number> {

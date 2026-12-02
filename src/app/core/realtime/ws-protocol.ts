@@ -33,6 +33,7 @@ export type WsMessage =
   | { type: 'order_notification'; data: OrderChange }
   | { type: 'internet'; data: InternetStatus }
   | { type: 'notice'; data: string[] }
+  | { type: 'server_port'; data: number }
   | { type: 'error_protocol'; data: string };
 export type WsMessageType = WsMessage['type'];
 export type WsMessageOf<T extends WsMessageType> = Extract<WsMessage, { type: T }>;

@@ -7,6 +7,8 @@ import {
   WS_WATCHDOG_INTERVAL_MS,
 } from '../config/app.constants';
 import { getMachineInfo } from '../../data/device/device.api';
+import { replacePort } from '../../shared/utils/validators';
+import { getStoredCashierWsUrl, setStoredCashierWsUrl } from '../storage/local-storage';
 import type { WsMessage } from './ws-protocol';
 let identityQuery = '';
 export async function loadMachineIdentity(): Promise<void> {
@@ -66,6 +68,8 @@ export class WsClient implements OnDestroy {
       if (parsed) {
         if (parsed.type === 'time') {
           this.watchdogArmed = true;
+        } else if (parsed.type === 'server_port') {
+          this.adoptPort(parsed.data);
         }
         this.messages$.next(parsed);
       }
@@ -82,6 +86,13 @@ export class WsClient implements OnDestroy {
       if (this.socket !== socket) return;
       socket.close();
     };
+  }
+  /** Quietly follows a server port change: the open socket stays, later reconnects use the new port. */
+  private adoptPort(port: number): void {
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return;
+    this.url = replacePort(this.url, port);
+    const stored = getStoredCashierWsUrl();
+    if (stored) setStoredCashierWsUrl(replacePort(stored, port));
   }
   private urlWithIdentity(): string {
     if (!identityQuery) return this.url;

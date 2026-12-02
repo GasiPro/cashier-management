@@ -30,6 +30,9 @@ export function isValidHostPort(address: string): boolean {
   if (!Number.isInteger(port) || port < 1 || port > 65535) return false;
   return IPV4_REGEX.test(host) || HOSTNAME_REGEX.test(host);
 }
+export function replacePort(address: string, port: number): string {
+  return address.replace(/:\d+(?=\/?$)/, `:${port}`);
+}
 const IPV6_REGEX = /^[0-9a-fA-F:]+$/;
 export function isValidIp(value: string): boolean {
   return IPV4_REGEX.test(value) || (value.includes(':') && IPV6_REGEX.test(value));

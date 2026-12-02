@@ -49,7 +49,6 @@ const SEARCH_PAGES: SearchPage[] = [
       'Adresse IP',
       'Identifiant ou nom du compte',
       "Identifiant de l'appareil",
-      "Nombre maximum d'appareils connectés",
     ],
   },
   {
@@ -58,6 +57,8 @@ const SEARCH_PAGES: SearchPage[] = [
     items: [
       "En attente d'approbation",
       'Appareils connectés',
+      "Nombre maximum d'appareils connectés",
+      'Port du serveur',
       'Historique des connexions',
       'Adresse à partager',
       'Approuver',

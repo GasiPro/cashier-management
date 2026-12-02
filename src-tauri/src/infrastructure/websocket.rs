@@ -39,6 +39,9 @@ pub(crate) type PeerMap = Arc<Mutex<HashMap<SocketAddr, PeerState>>>;
 pub(crate) type AppHandleSlot = Arc<SyncMutex<Option<tauri::AppHandle>>>;
 static NEXT_PEER_ID: AtomicI64 = AtomicI64::new(1);
 static ACTIVE_PORT: AtomicU16 = AtomicU16::new(WS_PORT);
+static SERVER_CONTEXT: SyncMutex<Option<WsContext>> = SyncMutex::new(None);
+static SERVER_TASK: SyncMutex<Option<tauri::async_runtime::JoinHandle<()>>> =
+    SyncMutex::new(None);
 pub(crate) struct TrustedCounter {
     ip: IpAddr,
     username: String,
@@ -101,17 +104,21 @@ pub(crate) struct WsContext {
     pub connection_attempts: AttemptTracker,
     pub internet: InternetState,
 }
-fn bind_listener() -> Option<std::net::TcpListener> {
-    for port in WS_PORT..WS_PORT.saturating_add(WS_PORT_ATTEMPTS) {
-        match std::net::TcpListener::bind((WS_BIND_HOST, port)) {
+fn bind_port(port: u16) -> std::io::Result<std::net::TcpListener> {
+    let listener = std::net::TcpListener::bind((WS_BIND_HOST, port))?;
+    listener.set_nonblocking(true)?;
+    Ok(listener)
+}
+fn bind_listener(preferred: Option<u16>) -> Option<std::net::TcpListener> {
+    let wanted = preferred.unwrap_or(WS_PORT);
+    let fallback = WS_PORT..WS_PORT.saturating_add(WS_PORT_ATTEMPTS);
+    for port in preferred.into_iter().chain(fallback) {
+        match bind_port(port) {
             Ok(listener) => {
-                if listener.set_nonblocking(true).is_err() {
-                    continue;
-                }
                 ACTIVE_PORT.store(port, Ordering::Relaxed);
-                if port != WS_PORT {
+                if port != wanted {
                     log::warn!(
-                        "Port {WS_PORT} occupé, serveur WebSocket démarré sur le port {port}."
+                        "Port {wanted} occupé, serveur WebSocket démarré sur le port {port}."
                     );
                 }
                 return Some(listener);
@@ -121,14 +128,8 @@ fn bind_listener() -> Option<std::net::TcpListener> {
     }
     None
 }
-pub(crate) fn start_server(ctx: WsContext) {
-    let Some(std_listener) = bind_listener() else {
-        log::error!(
-            "Impossible d'ouvrir le serveur WebSocket : aucun port libre à partir de {WS_PORT}."
-        );
-        return;
-    };
-    tauri::async_runtime::spawn(async move {
+fn spawn_accept_loop(ctx: WsContext, std_listener: std::net::TcpListener) {
+    let task = tauri::async_runtime::spawn(async move {
         let listener = match TcpListener::from_std(std_listener) {
             Ok(listener) => listener,
             Err(err) => {
@@ -148,6 +149,38 @@ pub(crate) fn start_server(ctx: WsContext) {
             }
         }
     });
+    if let Some(previous) = SERVER_TASK.lock().unwrap().replace(task) {
+        previous.abort();
+    }
+}
+pub(crate) fn start_server(ctx: WsContext) {
+    let preferred = app_handle(&ctx).and_then(|app| setting_service::get_custom_port(&app));
+    let Some(std_listener) = bind_listener(preferred) else {
+        log::error!(
+            "Impossible d'ouvrir le serveur WebSocket : aucun port libre à partir de {WS_PORT}."
+        );
+        return;
+    };
+    *SERVER_CONTEXT.lock().unwrap() = Some(ctx.clone());
+    spawn_accept_loop(ctx, std_listener);
+}
+pub(crate) fn rebind_server(port: Option<u16>) -> Result<u16, String> {
+    let ctx = SERVER_CONTEXT
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| SERVER_NOT_READY.to_string())?;
+    let target = port.unwrap_or(WS_PORT);
+    if target == ACTIVE_PORT.load(Ordering::Relaxed) {
+        return Ok(target);
+    }
+    let listener = bind_port(target).map_err(|_| format!("Port {target} indisponible."))?;
+    ACTIVE_PORT.store(target, Ordering::Relaxed);
+    spawn_accept_loop(ctx, listener);
+    Ok(target)
+}
+pub(crate) fn active_port() -> u16 {
+    ACTIVE_PORT.load(Ordering::Relaxed)
 }
 pub(crate) fn start_clock(peers: PeerMap) {
     tauri::async_runtime::spawn(async move {

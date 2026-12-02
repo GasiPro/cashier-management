@@ -1,8 +1,9 @@
 use crate::config::clock;
 use crate::domain::connection;
 use crate::infrastructure::websocket::{
-    is_at_connected_devices_capacity, notify_connected_devices, notify_pending_requests,
-    remove_peer, resolve_peer_addr, scope_orders_for_peer, trust_counter, PeerMap,
+    broadcast_to_approved, is_at_connected_devices_capacity, notify_connected_devices,
+    notify_pending_requests, rebind_server, remove_peer, resolve_peer_addr, scope_orders_for_peer,
+    trust_counter, PeerMap,
 };
 use crate::models::account::UserType;
 use crate::models::connection::{
@@ -323,4 +324,21 @@ fn insert_blacklist_entry(
         ));
     }
     Ok(entry)
+}
+pub async fn set_server_port(
+    app: &AppHandle,
+    peers: &PeerMap,
+    value: Option<u16>,
+) -> Result<u16, String> {
+    let previous = setting_service::get_custom_port(app);
+    setting_service::set_custom_port(app, value)?;
+    let port = match rebind_server(value) {
+        Ok(port) => port,
+        Err(err) => {
+            let _ = setting_service::set_custom_port(app, previous);
+            return Err(err);
+        }
+    };
+    broadcast_to_approved(peers, &ServerMessage::ServerPort { data: port }).await;
+    Ok(port)
 }
