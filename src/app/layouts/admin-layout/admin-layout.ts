@@ -9,6 +9,7 @@ import { WsClient } from '../../core/realtime/ws-client';
 import { WsMessage } from '../../core/realtime/ws-protocol';
 import { searchAdmin } from './admin-search/admin-search';
 import { TranslatePipe } from '../../shared/pipes/translate.pipe';
+import { InternetIndicator } from '../../shared/ui/internet-status/internet-status';
 import { translate } from '../../core/i18n/translate';
 interface AdminNavItem {
   id: string;
@@ -31,7 +32,7 @@ const HOME_ICON = 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10
 @Component({
   selector: 'app-admin-layout',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterLink, TranslatePipe],
+  imports: [CommonModule, RouterOutlet, RouterLink, TranslatePipe, InternetIndicator],
   templateUrl: './admin-layout.html'
 })
 export class AdminLayout implements OnInit, OnDestroy {

@@ -70,6 +70,7 @@
       <header class="flex items-center justify-between gap-3 px-6 py-5 bg-white border-b border-gray-200">
         <h1 class="text-lg font-bold tracking-tight text-gray-800 shrink-0">{{ 'Espace Admin' | t }}</h1>
         <div class="flex items-center justify-end gap-3 min-w-0 flex-1">
+          <app-internet-status />
           @if (searchOpen()) {
           <div class="relative w-full max-w-xs sm:max-w-sm">
             <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">

@@ -1,6 +1,7 @@
 import type { OrderLine } from '../../data/order/order.model';
 import type { ServiceItem } from '../../data/pricing/pricing.model';
 import type { DateTimeSync } from '../../data/settings/datetime.model';
+import type { InternetStatus } from '../../data/internet/internet.model';
 import type { ConnectedDevice, PendingConnection } from '../../data/device/device.model';
 export interface AccountSummary {
   display_name: string;
@@ -30,6 +31,7 @@ export type WsMessage =
   | { type: 'account_update_error'; data: string }
   | { type: 'error_order'; data: string }
   | { type: 'order_notification'; data: OrderChange }
+  | { type: 'internet'; data: InternetStatus }
   | { type: 'notice'; data: string[] }
   | { type: 'error_protocol'; data: string };
 export type WsMessageType = WsMessage['type'];

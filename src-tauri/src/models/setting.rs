@@ -36,6 +36,7 @@ pub struct AppSettings {
     pub users: HashMap<String, DisplayPrefs>,
     pub datetime: DateTimeSettings,
     pub locale: LocaleSettings,
+    pub internet_enabled: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -95,6 +96,7 @@ impl Default for AppSettings {
             users: HashMap::new(),
             datetime: DateTimeSettings::default(),
             locale: LocaleSettings::default(),
+            internet_enabled: true,
         }
     }
 }

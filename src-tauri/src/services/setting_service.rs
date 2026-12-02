@@ -94,6 +94,14 @@ pub fn set_datetime(app: &AppHandle, value: DateTimeSettings) -> Result<DateTime
     clock::configure(saved.auto, saved.offset_secs, saved.utc_offset_secs);
     Ok(saved)
 }
+pub fn get_internet_enabled(app: &AppHandle) -> bool {
+    setting_repository::load(app).internet_enabled
+}
+pub fn set_internet_enabled(app: &AppHandle, value: bool) -> Result<bool, String> {
+    update_settings(app, |settings| settings.internet_enabled = value)
+        .map_err(|err| format!("Échec de l'enregistrement du paramètre : {err}"))?;
+    Ok(value)
+}
 pub fn is_activated(app: &AppHandle) -> bool {
     let settings = setting_repository::load(app);
     settings.activated && settings.product_key == PRODUCT_KEY

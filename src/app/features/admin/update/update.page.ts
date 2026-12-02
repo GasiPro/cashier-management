@@ -1,7 +1,8 @@
-import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { check, type Update } from '@tauri-apps/plugin-updater';
+import { InternetStore } from '../../../data/internet/internet.store';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { translate } from '../../../core/i18n/translate';
 type UpdatePhase = 'idle' | 'checking' | 'up-to-date' | 'available' | 'installing' | 'completed';
@@ -26,6 +27,7 @@ export class UpdatePage implements OnInit, OnDestroy {
   readonly progress = signal(0);
   readonly errorMessage = signal('');
   readonly busy = computed(() => this.phase() === 'checking' || this.phase() === 'installing');
+  private readonly internet = inject(InternetStore);
   private pendingUpdate: Update | null = null;
   private relaunchTimer: ReturnType<typeof setTimeout> | null = null;
   async ngOnInit(): Promise<void> {
@@ -46,6 +48,10 @@ export class UpdatePage implements OnInit, OnDestroy {
     this.errorMessage.set('');
     this.update.set(null);
     this.pendingUpdate = null;
+    if (!this.internet.online()) {
+      this.errorMessage.set(translate(CHECK_ERROR));
+      return;
+    }
     this.phase.set('checking');
     try {
       const found = await check();

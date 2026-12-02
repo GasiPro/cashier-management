@@ -1,0 +1,3 @@
+pub const INTERNET_PROBE_ADDRESSES: [&str; 2] = ["1.1.1.1:443", "8.8.8.8:443"];
+pub const INTERNET_PROBE_TIMEOUT_SECS: u64 = 3;
+pub const INTERNET_CHECK_INTERVAL_SECS: u64 = 15;

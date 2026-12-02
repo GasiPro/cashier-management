@@ -2,8 +2,8 @@ use crate::app::AppState;
 use crate::config::{clock, rate_limit};
 use crate::infrastructure::websocket::{self, WsContext};
 use crate::services::{
-    account_service, connection_service, pricing_service, report_service, setting_service,
-    stock_service,
+    account_service, connection_service, internet_service, pricing_service, report_service,
+    setting_service, stock_service,
 };
 use std::sync::{Arc, Mutex as SyncMutex};
 use tauri::{AppHandle, Manager};
@@ -21,6 +21,7 @@ pub fn reload_state(app: &AppHandle) {
     stock_service::migrate_item_ids(app, &state.pricing);
     *state.stock.lock().unwrap() = stock_service::load(app);
     state.order_service.load(app);
+    internet_service::load(app, &state.internet);
 }
 pub fn start_caisse(app: &AppHandle) {
     reload_state(app);
@@ -36,7 +37,9 @@ pub fn start_caisse(app: &AppHandle) {
         pricing: state.pricing.clone(),
         sessions: state.sessions.clone(),
         connection_attempts: rate_limit::new_tracker(),
+        internet: state.internet.clone(),
     };
     websocket::start_clock(ctx.peers.clone());
+    websocket::start_internet_monitor(ctx.peers.clone(), ctx.internet.clone());
     websocket::start_server(ctx);
 }

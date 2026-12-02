@@ -18,7 +18,8 @@
         <span class="text-sm text-gray-500 truncate max-w-[140px] sm:max-w-[240px]" [title]="displayLabel()">{{ roleLabel() }} · {{ displayLabel() }}</span>
       </div>
     </div>
-    <div class="text-sm">
+    <div class="flex items-center gap-3 text-sm">
+      <app-internet-status />
       <ng-content select="[navbarActions]"></ng-content>
     </div>
     @if (showMenuButton()) {

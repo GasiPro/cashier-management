@@ -2,8 +2,9 @@ use crate::app::{runtime, AppState};
 use crate::infrastructure::websocket::broadcast_to_approved;
 use crate::models::connection::ServerMessage;
 use crate::models::account::UserType;
+use crate::models::internet::InternetStatus;
 use crate::models::setting::{AppMode, DateTimeSettings, LocaleSettings};
-use crate::services::setting_service;
+use crate::services::{internet_service, setting_service};
 use serde::Deserialize;
 use tauri::Manager;
 #[derive(Debug, Deserialize)]
@@ -25,6 +26,8 @@ pub enum SettingsCommand {
     OrganizationSet { name: String, email: String, phone: String },
     ModeGet,
     ModeSet { value: String },
+    InternetSet { value: bool },
+    InternetRetry,
 }
 async fn broadcast_datetime(app: &tauri::AppHandle) {
     let state = app.state::<AppState>();
@@ -35,6 +38,12 @@ async fn broadcast_datetime(app: &tauri::AppHandle) {
         },
     )
     .await;
+}
+async fn refresh_internet(app: &tauri::AppHandle) -> InternetStatus {
+    let state = app.state::<AppState>();
+    let status = internet_service::refresh(&state.internet).await;
+    broadcast_to_approved(&state.peers, &ServerMessage::Internet { data: status }).await;
+    status
 }
 #[tauri::command]
 pub async fn settings(
@@ -88,5 +97,11 @@ pub async fn settings(
             }
             Ok(serde_json::json!(mode))
         }
+        SettingsCommand::InternetSet { value } => {
+            let state = app.state::<AppState>();
+            internet_service::set_enabled(&app, &state.internet, value)?;
+            Ok(serde_json::json!(refresh_internet(&app).await))
+        }
+        SettingsCommand::InternetRetry => Ok(serde_json::json!(refresh_internet(&app).await)),
     }
 }

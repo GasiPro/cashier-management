@@ -17,6 +17,7 @@ use crate::config::connection_config::{
     TRUSTED_COUNTER_TTL_HOURS, WS_MAX_MESSAGE_BYTES, WS_MAX_PEERS, WS_PING_INTERVAL_SECS,
     WS_PORT, WS_PORT_ATTEMPTS, WS_PROBE_ADDRESS, WS_WRITE_TIMEOUT_SECS,
 };
+use crate::config::internet_config::INTERNET_CHECK_INTERVAL_SECS;
 use crate::config::rate_limit::{self, AttemptTracker};
 use crate::domain::account;
 use crate::domain::connection::{self, optional_username, peer_label};
@@ -27,6 +28,7 @@ use crate::models::connection::{
 use crate::models::order::{Order, OrderChange, OrderChangeKind};
 use crate::services::account_service::{self, Accounts};
 use crate::services::connection_service::{self, Blacklist, ConnectionHistory};
+use crate::services::internet_service::{self, InternetState};
 use crate::services::order_service::OrderService;
 use crate::services::pricing_service::{self, PricingStore};
 use crate::services::setting_service::{self, MaxConnectedDevices};
@@ -97,6 +99,7 @@ pub(crate) struct WsContext {
     pub pricing: PricingStore,
     pub sessions: Sessions,
     pub connection_attempts: AttemptTracker,
+    pub internet: InternetState,
 }
 fn bind_listener() -> Option<std::net::TcpListener> {
     for port in WS_PORT..WS_PORT.saturating_add(WS_PORT_ATTEMPTS) {
@@ -157,6 +160,18 @@ pub(crate) fn start_clock(peers: PeerMap) {
             if tick % WS_PING_INTERVAL_SECS == 0 {
                 ping_all(&peers).await;
             }
+        }
+    });
+}
+pub(crate) fn start_internet_monitor(peers: PeerMap, internet: InternetState) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let before = internet_service::snapshot(&internet);
+            let after = internet_service::refresh(&internet).await;
+            if after != before {
+                broadcast_to_approved(&peers, &ServerMessage::Internet { data: after }).await;
+            }
+            tokio::time::sleep(Duration::from_secs(INTERNET_CHECK_INTERVAL_SECS)).await;
         }
     });
 }
@@ -459,6 +474,7 @@ async fn register_staff(ctx: &WsContext, addr: SocketAddr, token: &str, role: Se
     send_to_addr(&ctx.peers, addr, &orders).await;
     send_currency(ctx, addr).await;
     send_datetime(ctx, addr).await;
+    send_internet(ctx, addr).await;
     if role == SessionRole::Cashier {
         let pending = ServerMessage::ConnectionRequests {
             data: get_pending_requests_list(&ctx.peers).await,
@@ -516,6 +532,7 @@ async fn register_counter(ctx: &WsContext, addr: SocketAddr, token: &str) {
     send_to_addr(&ctx.peers, addr, &ServerMessage::Orders { data: scoped }).await;
     send_currency(ctx, addr).await;
     send_datetime(ctx, addr).await;
+    send_internet(ctx, addr).await;
     notify_connected_devices(&ctx.peers).await;
 }
 async fn request_connection(ctx: &WsContext, addr: SocketAddr, username: &str, password: &str) {
@@ -646,6 +663,7 @@ async fn approve_trusted_counter(ctx: &WsContext, addr: SocketAddr, username: &s
     send_to_addr(&ctx.peers, addr, &ServerMessage::Orders { data: scoped }).await;
     send_currency(ctx, addr).await;
     send_datetime(ctx, addr).await;
+    send_internet(ctx, addr).await;
     notify_pending_requests(&ctx.peers).await;
     notify_connected_devices(&ctx.peers).await;
 }
@@ -808,6 +826,10 @@ async fn send_datetime(ctx: &WsContext, addr: SocketAddr) {
     };
     let data = setting_service::datetime_sync(&app);
     send_to_addr(&ctx.peers, addr, &ServerMessage::DateTime { data }).await;
+}
+async fn send_internet(ctx: &WsContext, addr: SocketAddr) {
+    let data = internet_service::snapshot(&ctx.internet);
+    send_to_addr(&ctx.peers, addr, &ServerMessage::Internet { data }).await;
 }
 fn start_session(
     ctx: &WsContext,

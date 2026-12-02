@@ -61,7 +61,7 @@
           {{ 'Exportation de l\'historique' | t }}
         </h4>
         <p class="text-xs text-gray-400 mt-0.5">
-          {{ 'Les historiques choisis sont enregistrés dans un classeur Excel non chiffré.' | t }}
+          {{ 'Les historiques choisis sont enregistrés dans un classeur Excel.' | t }}
         </p>
       </div>
       <div class="space-y-2">
@@ -187,8 +187,8 @@
   <div role="alert" class="border rounded-lg px-4 py-3 text-sm mb-4"
     [class]="mode === 'replace' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-amber-50 border-amber-200 text-amber-800'">
     {{ (mode === 'replace'
-      ? 'Les données actuelles couvertes par ce fichier seront effacées, puis remplacées. Le fichier sera détruit. Action irréversible. L\'app redémarrera ensuite.'
-      : 'Les données actuelles sont conservées et celles du fichier sont ajoutées. Le fichier sera détruit. Action irréversible. L\'app redémarrera ensuite.') | t }}
+      ? 'Les données actuelles couvertes par ce fichier seront remplacées par celles de la sauvegarde. L\'app redémarrera ensuite.'
+      : 'Les données actuelles sont conservées et celles de la sauvegarde sont ajoutées. L\'app redémarrera ensuite.') | t }}
   </div>
   <ng-container *ngTemplateOutlet="summary; context: { $implicit: groups }" />
   <ng-container *ngTemplateOutlet="adminPassword" />
@@ -207,7 +207,7 @@
   <ng-container *ngTemplateOutlet="summary; context: { $implicit: groups }" />
   @if (pending.warning; as warning) {
   <p role="alert" class="text-sm text-amber-700 mt-4">
-    {{ (warning === 'already_imported' ? 'Ce fichier a déjà été importé. Une copie existe peut-être ailleurs.' : 'Ce fichier est identique aux données actuelles.') | t }}
+    {{ (warning === 'already_imported' ? 'Ce fichier a déjà été importé.' : 'Ce fichier est identique aux données actuelles.') | t }}
   </p>
   <div class="flex items-center gap-2 mt-4">
     <button type="button" app-button variant="outline" class="flex-1" (click)="cancelImport()" [disabled]="busy()">
@@ -231,7 +231,7 @@
         [disabled]="busy()">
         {{ 'Remplacer' | t }}
       </button>
-      <p class="text-xs text-gray-400 mt-1.5">{{ 'Efface les données actuelles et les remplace par la sauvegarde.' | t }}</p>
+      <p class="text-xs text-gray-400 mt-1.5">{{ 'Remplace les données actuelles par la sauvegarde.' | t }}</p>
     </div>
   </div>
   <div class="mt-4">

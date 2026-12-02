@@ -11,6 +11,7 @@ import {
 import { filter, firstValueFrom } from 'rxjs';
 import { SessionStore } from './core/auth/session.store';
 import { ipcCloseSplash } from './core/ipc/tauri-ipc';
+import { InternetStore } from './data/internet/internet.store';
 import { CurrencyStore } from './data/pricing/currency.store';
 import { DateTimeStore } from './data/settings/datetime.store';
 import { initDisplaySettings } from './core/display/display-settings';
@@ -35,6 +36,7 @@ export class App {
   constructor() {
     inject(CurrencyStore);
     inject(DateTimeStore);
+    inject(InternetStore);
     effect(() => {
       void initDisplaySettings(this.session.role());
     });

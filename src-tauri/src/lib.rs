@@ -15,6 +15,7 @@ use config::setting_config::DEFAULT_MAX_CONNECTED_DEVICES;
 use infrastructure::splash;
 use models::setting::AppMode;
 use models::stock::StockData;
+use services::internet_service;
 use services::order_service::OrderService;
 use services::setting_service;
 pub fn run() {
@@ -28,6 +29,7 @@ pub fn run() {
         pricing: Arc::new(SyncMutex::new(Vec::new())),
         reports: Arc::new(SyncMutex::new(Vec::new())),
         stock: Arc::new(SyncMutex::new(StockData::default())),
+        internet: internet_service::new_state(),
         sessions: Arc::new(SyncMutex::new(HashMap::new())),
         auth_attempts: rate_limit::new_tracker(),
     };

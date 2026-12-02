@@ -1,5 +1,6 @@
 use crate::config::clock;
 use crate::models::account::{Account, UserType};
+use crate::models::internet::InternetStatus;
 use crate::models::order::{CartItem, Order, OrderChange};
 use crate::models::pricing::ServiceItem;
 use crate::models::setting::DateTimeSync;
@@ -236,6 +237,8 @@ pub enum ServerMessage {
     Currency { data: String },
     #[serde(rename = "datetime")]
     DateTime { data: DateTimeSync },
+    #[serde(rename = "internet")]
+    Internet { data: InternetStatus },
     #[serde(rename = "notice")]
     Notice { data: Vec<String> },
     #[serde(rename = "error_protocol")]
