@@ -205,6 +205,19 @@
   } @else {
   <p class="text-sm text-gray-600 mb-4">{{ 'Choisissez comment importer ces données.' | t }}</p>
   <ng-container *ngTemplateOutlet="summary; context: { $implicit: groups }" />
+  @if (pending.warning; as warning) {
+  <p role="alert" class="text-sm text-amber-700 mt-4">
+    {{ (warning === 'already_imported' ? 'Ce fichier a déjà été importé. Une copie existe peut-être ailleurs.' : 'Ce fichier est identique aux données actuelles.') | t }}
+  </p>
+  <div class="flex items-center gap-2 mt-4">
+    <button type="button" app-button variant="outline" class="flex-1" (click)="cancelImport()" [disabled]="busy()">
+      {{ 'Annuler' | t }}
+    </button>
+    <button type="button" app-button variant="danger" class="flex-1" (click)="ignoreImportWarning()" [disabled]="busy()">
+      {{ 'C\'est une erreur, continuer' | t }}
+    </button>
+  </div>
+  } @else {
   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
     <div>
       <button type="button" app-button variant="outline" class="w-full" (click)="chooseImportMode('merge')"
@@ -226,6 +239,7 @@
       {{ 'Annuler' | t }}
     </button>
   </div>
+  }
   }
   } @else {
   <p class="text-sm text-gray-600">{{ 'Saisissez le mot de passe du fichier pour afficher son contenu.' | t }}</p>

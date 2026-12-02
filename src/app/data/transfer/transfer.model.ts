@@ -16,6 +16,7 @@ export interface BusinessSummary {
   stock_items: number;
   reports: number;
 }
+export type ImportWarning = 'already_imported' | 'identical';
 export interface SourceSummary {
   device: string;
   username: string;
@@ -24,6 +25,7 @@ export interface SourceSummary {
 export interface DataSummary {
   exported_at: string;
   source: SourceSummary | null;
+  warning: ImportWarning | null;
   users: UsersSummary | null;
   application: ApplicationSummary | null;
   business: BusinessSummary | null;

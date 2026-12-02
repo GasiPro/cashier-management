@@ -76,6 +76,7 @@ pub async fn data(
             path,
             file_password,
         } => Ok(serde_json::json!(data_service::inspect_import(
+            &app,
             path,
             &file_password
         )?)),

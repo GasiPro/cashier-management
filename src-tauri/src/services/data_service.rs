@@ -6,13 +6,15 @@ use crate::config::setting_config::{
     clamp_font_size, clamp_max_connected_devices, DATE_FORMATS, LANGUAGES, MAX_CLOCK_OFFSET_SECS,
     MAX_UTC_OFFSET_SECS, PRODUCT_KEY, REGIONS,
 };
-use crate::infrastructure::filesystem::{load_binary_file, machine_id, machine_name};
+use crate::infrastructure::filesystem::{
+    config_file_path, load_binary_file, machine_id, machine_name, read_json, write_json,
+};
 use crate::models::account::{AccountStatus, UserType};
 use crate::models::connection::next_blacklist_id;
 use crate::models::data_transfer::{
     ApplicationData, ApplicationSummary, BusinessData, BusinessSummary, DataCategory, DataSummary,
     DeviceBlueprint, ExportPackage, ExportPrepared, ImportApplied, ImportMode, ImportPicked,
-    PricingData, SourceBlueprint, SourceSummary, StockBackup, UserBlueprint, UsersData,
+    ImportWarning, PricingData, SourceBlueprint, SourceSummary, StockBackup, UserBlueprint, UsersData,
     UsersSummary, EXPORT_FORMAT, EXPORT_VERSION,
 };
 use crate::models::order::Order;
@@ -27,9 +29,11 @@ use crate::services::{auth_service, setting_service};
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use argon2::Argon2;
+use serde_json::Value;
 use std::collections::HashMap;
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
+use uuid::Uuid;
 const INVALID_FILE: &str = "Ce fichier n'est pas une exportation valide.";
 const NO_CATEGORY: &str = "Aucune catégorie sélectionnée.";
 const NEWER_VERSION: &str = "Ce fichier a été créé par une version plus récente de l'application.";
@@ -39,6 +43,7 @@ const NOT_RESTORABLE: &str = "Cette sauvegarde est incomplète : elle doit conte
 const ALREADY_INSTALLED: &str = "L'installation est déjà terminée.";
 const ENCRYPT_FAILED: &str = "Échec du chiffrement.";
 const BAD_FILE_PASSWORD: &str = "Mot de passe du fichier incorrect ou fichier corrompu.";
+const IMPORTS_FILE: &str = "imports.bin";
 const EXPORT_MAGIC: &[u8] = b"GSPE";
 const SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 12;
@@ -163,6 +168,7 @@ fn export_package(
 fn summarize(package: &ExportPackage) -> DataSummary {
     DataSummary {
         exported_at: package.exported_at.clone(),
+        warning: None,
         source: package.source.as_ref().map(|source| SourceSummary {
             device: source.device.name.clone(),
             username: source.user.username.clone(),
@@ -501,6 +507,93 @@ pub async fn pick_import(app: &AppHandle) -> Result<Option<ImportPicked>, String
     }
     Ok(Some(ImportPicked { path }))
 }
+fn strip_ids(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            map.retain(|key, _| key != "id" && !key.ends_with("_id"));
+            map.values_mut().for_each(strip_ids);
+        }
+        Value::Array(items) => items.iter_mut().for_each(strip_ids),
+        _ => {}
+    }
+}
+fn content_of(package: &ExportPackage) -> Result<Value, String> {
+    let mut value = serde_json::to_value(package).map_err(|e| e.to_string())?;
+    if let Value::Object(map) = &mut value {
+        map.remove("source");
+        map.remove("exported_at");
+    }
+    strip_ids(&mut value);
+    Ok(value)
+}
+fn canonical(value: &Value, out: &mut String) {
+    match value {
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            out.push('{');
+            for key in keys {
+                out.push_str(&format!("{key:?}:"));
+                canonical(&map[key.as_str()], out);
+                out.push(',');
+            }
+            out.push('}');
+        }
+        Value::Array(items) => {
+            out.push('[');
+            for item in items {
+                canonical(item, out);
+                out.push(',');
+            }
+            out.push(']');
+        }
+        other => out.push_str(&other.to_string()),
+    }
+}
+fn content_digest(content: &Value) -> String {
+    let mut text = String::new();
+    canonical(content, &mut text);
+    Uuid::new_v5(&Uuid::NAMESPACE_OID, text.as_bytes()).to_string()
+}
+fn imported_digests(app: &AppHandle) -> Vec<String> {
+    config_file_path(app, IMPORTS_FILE)
+        .ok()
+        .and_then(|path| read_json::<Vec<String>>(&path))
+        .unwrap_or_default()
+}
+fn record_import(app: &AppHandle, content: &Value) {
+    let result = config_file_path(app, IMPORTS_FILE).and_then(|path| {
+        let mut digests = imported_digests(app);
+        digests.push(content_digest(content));
+        write_json(&path, &digests)
+    });
+    if let Err(err) = result {
+        log::warn!("Enregistrement de l'importation impossible : {err}");
+    }
+}
+fn import_warning(app: &AppHandle, package: &ExportPackage) -> Option<ImportWarning> {
+    let content = content_of(package).ok()?;
+    if imported_digests(app).contains(&content_digest(&content)) {
+        return Some(ImportWarning::AlreadyImported);
+    }
+    let categories: Vec<DataCategory> = [
+        (package.users.is_some(), DataCategory::Users),
+        (package.application.is_some(), DataCategory::Application),
+        (package.business.is_some(), DataCategory::Business),
+    ]
+    .into_iter()
+    .filter(|(present, _)| *present)
+    .map(|(_, category)| category)
+    .collect();
+    let current = content_of(&export_package(app, &categories, "").ok()?).ok()?;
+    (current == content).then_some(ImportWarning::Identical)
+}
+fn finish_import(app: &AppHandle, package: &ExportPackage, path: &str) {
+    if let Ok(content) = content_of(package) {
+        record_import(app, &content);
+    }
+    destroy_file(path);
+}
 fn destroy_file(path: &str) {
     if let Err(err) = std::fs::remove_file(path) {
         log::warn!("Suppression de {path} impossible : {err}");
@@ -524,8 +617,15 @@ fn ensure_restorable(package: &ExportPackage) -> Result<&UsersData, String> {
         Err(NOT_RESTORABLE.to_string())
     }
 }
-pub fn inspect_import(path: String, file_password: &str) -> Result<DataSummary, String> {
-    Ok(summarize(&read_package(path, file_password)?))
+pub fn inspect_import(
+    app: &AppHandle,
+    path: String,
+    file_password: &str,
+) -> Result<DataSummary, String> {
+    let package = read_package(path, file_password)?;
+    let mut summary = summarize(&package);
+    summary.warning = import_warning(app, &package);
+    Ok(summary)
 }
 pub fn apply_import(
     app: &AppHandle,
@@ -535,7 +635,7 @@ pub fn apply_import(
 ) -> Result<ImportApplied, String> {
     let package = read_package(path.clone(), file_password)?;
     let restart_required = apply_package(app, &package, mode)?;
-    destroy_file(&path);
+    finish_import(app, &package, &path);
     Ok(ImportApplied {
         summary: summarize(&package),
         restart_required,
@@ -561,7 +661,7 @@ pub(crate) fn restore_import(
     let users = ensure_restorable(&package)?;
     auth_service::verify_backup_admin(&users.accounts, auth_attempts, username, password)?;
     let restart_required = apply_package(app, &package, ImportMode::Replace)?;
-    destroy_file(&path);
+    finish_import(app, &package, &path);
     Ok(ImportApplied {
         summary: summarize(&package),
         restart_required,

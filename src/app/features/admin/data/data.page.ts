@@ -22,6 +22,7 @@ import type {
   HistoryCategory,
   HistorySummary,
   ImportMode,
+  ImportWarning,
 } from '../../../data/transfer/transfer.model';
 import { summaryGroups, type SummaryGroup } from '../../../data/transfer/transfer.summary';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
@@ -52,6 +53,7 @@ interface PendingHistoryExport {
 interface PendingImport {
   path: string;
   groups: SummaryGroup[] | null;
+  warning: ImportWarning | null;
 }
 const CATEGORIES: CategoryOption[] = [
   {
@@ -301,7 +303,7 @@ export class DataPage implements OnInit, OnDestroy {
     this.busy.set(true);
     try {
       const picked = await pickImportFile();
-      if (picked) this.importPending.set({ path: picked.path, groups: null });
+      if (picked) this.importPending.set({ path: picked.path, groups: null, warning: null });
     } catch (e) {
       this.errorText.set(errorMessage(e, IMPORT_READ_ERROR));
     } finally {
@@ -315,7 +317,7 @@ export class DataPage implements OnInit, OnDestroy {
     this.busy.set(true);
     try {
       const summary = await inspectImport(pending.path, this.filePassword());
-      this.importPending.set({ path: pending.path, groups: this.groupsOf(summary) });
+      this.importPending.set({ path: pending.path, groups: this.groupsOf(summary), warning: summary.warning });
     } catch (e) {
       this.authError.set(rawError(e, IMPORT_READ_ERROR));
       this.filePassword.set('');
@@ -347,6 +349,11 @@ export class DataPage implements OnInit, OnDestroy {
     this.relaunchTimer = setTimeout(() => {
       void relaunch();
     }, RELAUNCH_DELAY_MS);
+  }
+  ignoreImportWarning(): void {
+    const pending = this.importPending();
+    if (this.busy() || !pending) return;
+    this.importPending.set({ ...pending, warning: null });
   }
   chooseImportMode(mode: ImportMode): void {
     if (this.busy()) return;

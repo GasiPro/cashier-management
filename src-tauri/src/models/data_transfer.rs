@@ -93,6 +93,12 @@ pub struct BusinessSummary {
     pub stock_items: usize,
     pub reports: usize,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportWarning {
+    AlreadyImported,
+    Identical,
+}
 #[derive(Debug, Clone, Serialize)]
 pub struct SourceSummary {
     pub device: String,
@@ -103,6 +109,7 @@ pub struct SourceSummary {
 pub struct DataSummary {
     pub exported_at: String,
     pub source: Option<SourceSummary>,
+    pub warning: Option<ImportWarning>,
     pub users: Option<UsersSummary>,
     pub application: Option<ApplicationSummary>,
     pub business: Option<BusinessSummary>,
