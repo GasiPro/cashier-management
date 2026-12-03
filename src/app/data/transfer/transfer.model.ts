@@ -68,9 +68,10 @@ export interface ImportApplied {
   summary: DataSummary;
   restart_required: boolean;
 }
-export type HistoryCategory = 'connections' | 'prices' | 'stock';
+export type HistoryCategory = 'connections' | 'accounts' | 'prices' | 'stock';
 export interface HistorySummary {
   connections: number | null;
+  accounts: number | null;
   price_history: number | null;
   price_log: number | null;
   stock: number | null;

@@ -79,6 +79,11 @@ const HISTORY_CATEGORIES: HistoryOption[] = [
     hint: 'Connexions, déconnexions et refus des appareils.',
   },
   {
+    id: 'accounts',
+    label: 'Historique des comptes',
+    hint: 'Création, suspension, réactivation et modification des comptes.',
+  },
+  {
     id: 'prices',
     label: 'Historique des prix',
     hint: 'Ajustements de prix appliqués et journal des modifications de tarifs.',
@@ -125,6 +130,7 @@ export class DataPage implements OnInit, OnDestroy {
   });
   readonly historySelected = signal<Record<HistoryCategory, boolean>>({
     connections: false,
+    accounts: false,
     prices: false,
     stock: false,
   });
@@ -182,6 +188,7 @@ export class DataPage implements OnInit, OnDestroy {
     const overview = this.historyOverview();
     if (!overview) return null;
     if (id === 'connections') return overview.connections;
+    if (id === 'accounts') return overview.accounts;
     if (id === 'stock') return overview.stock;
     return (overview.price_history ?? 0) + (overview.price_log ?? 0);
   }

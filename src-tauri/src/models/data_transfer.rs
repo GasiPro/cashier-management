@@ -165,12 +165,14 @@ pub struct ImportApplied {
 #[serde(rename_all = "snake_case")]
 pub enum HistoryCategory {
     Connections,
+    Accounts,
     Prices,
     Stock,
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct HistorySummary {
     pub connections: Option<usize>,
+    pub accounts: Option<usize>,
     pub price_history: Option<usize>,
     pub price_log: Option<usize>,
     pub stock: Option<usize>,

@@ -1,5 +1,5 @@
 use crate::config::clock;
-use crate::models::account::UserType;
+use crate::models::account::{StoredAccount, UserType};
 use crate::models::connection::{ConnectionEvent, ConnectionHistoryEntry};
 use crate::models::data_transfer::{HistoryCategory, HistoryExportPrepared, HistorySummary};
 use crate::models::pricing::{
@@ -7,7 +7,9 @@ use crate::models::pricing::{
     ServiceItemType,
 };
 use crate::models::stock::{StockAction, StockHistoryEntry};
-use crate::repositories::{connection_repository, pricing_repository, stock_repository};
+use crate::repositories::{
+    account_repository, connection_repository, pricing_repository, stock_repository,
+};
 use chrono::{DateTime, FixedOffset};
 use rust_xlsxwriter::{Format, Workbook, XlsxError};
 use std::collections::HashMap;
@@ -28,6 +30,15 @@ const CONNECTION_HEADERS: [&str; 13] = [
     "Déconnexion",
     "En ligne",
     "Déconnexion automatique",
+];
+const ACCOUNT_HEADERS: [&str; 7] = [
+    "Identifiant compte",
+    "Utilisateur",
+    "Nom",
+    "Type",
+    "Action",
+    "Date",
+    "Motif",
 ];
 const PRICE_HISTORY_HEADERS: [&str; 11] = [
     "ID",
@@ -181,6 +192,24 @@ fn connection_rows(entries: &[ConnectionHistoryEntry], zone: &FixedOffset, l: &L
         })
         .collect()
 }
+fn account_rows(accounts: &[StoredAccount], zone: &FixedOffset, l: &Labels) -> Vec<Vec<Cell>> {
+    accounts
+        .iter()
+        .flat_map(|account| {
+            account.history.iter().map(move |e| {
+                vec![
+                    text(account.id.as_str()),
+                    text(account.username.as_str()),
+                    text(account.display_name.as_str()),
+                    text(l.t(user_type_label(account.user_type))),
+                    text(l.t(e.kind.label())),
+                    text(when(&e.timestamp, zone)),
+                    text(e.reason.clone().unwrap_or_default()),
+                ]
+            })
+        })
+        .collect()
+}
 fn price_history_rows(entries: &[PriceHistoryEntry], zone: &FixedOffset, l: &Labels) -> Vec<Vec<Cell>> {
     entries
         .iter()
@@ -295,6 +324,12 @@ fn failed(err: XlsxError) -> String {
 pub fn overview(app: &AppHandle) -> HistorySummary {
     HistorySummary {
         connections: Some(connection_repository::load_history(app).len()),
+        accounts: Some(
+            account_repository::load(app)
+                .iter()
+                .map(|account| account.history.len())
+                .sum(),
+        ),
         price_history: Some(pricing_repository::load_history(app).len()),
         price_log: Some(pricing_repository::load_log(app).len()),
         stock: Some(stock_repository::load(app).history.len()),
@@ -314,6 +349,7 @@ pub fn prepare_export(
     let mut workbook = Workbook::new();
     let mut summary = HistorySummary {
         connections: None,
+        accounts: None,
         price_history: None,
         price_log: None,
         stock: None,
@@ -326,6 +362,18 @@ pub fn prepare_export(
             "Historique des connexions",
             &CONNECTION_HEADERS,
             &connection_rows(&entries, &zone, &l),
+            &l,
+        )
+        .map_err(failed)?;
+    }
+    if has(HistoryCategory::Accounts) {
+        let accounts = account_repository::load(app);
+        summary.accounts = Some(accounts.iter().map(|a| a.history.len()).sum());
+        add_sheet(
+            &mut workbook,
+            "Historique des comptes",
+            &ACCOUNT_HEADERS,
+            &account_rows(&accounts, &zone, &l),
             &l,
         )
         .map_err(failed)?;

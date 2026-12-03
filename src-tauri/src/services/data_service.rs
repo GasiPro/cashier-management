@@ -9,7 +9,7 @@ use crate::config::setting_config::{
 use crate::infrastructure::filesystem::{
     config_file_path, load_binary_file, machine_id, machine_name, read_json, write_json,
 };
-use crate::models::account::{AccountStatus, UserType};
+use crate::models::account::{AccountStatus, StoredAccount, UserType};
 use crate::models::connection::{next_blacklist_id, BlacklistEntry, BlacklistType};
 use crate::models::data_transfer::{
     ApplicationData, ApplicationSummary, BusinessData, BusinessSummary, DataCategory, DataSummary,
@@ -104,7 +104,13 @@ fn split_blacklist(entries: Vec<BlacklistEntry>) -> (Vec<BlacklistEntry>, Vec<Bl
 }
 fn users_data(app: &AppHandle) -> UsersData {
     UsersData {
-        accounts: account_repository::load(app),
+        accounts: account_repository::load(app)
+            .into_iter()
+            .map(|mut account| {
+                account.history.clear();
+                account
+            })
+            .collect(),
         connection_blacklist: split_blacklist(connection_repository::load_blacklist(app)).1,
         display_prefs: setting_repository::load(app).users,
     }
@@ -272,6 +278,9 @@ fn normalize_package(package: &mut ExportPackage) {
     for prefs in users.display_prefs.values_mut() {
         prefs.font_size = clamp_font_size(prefs.font_size);
     }
+    for account in users.accounts.iter_mut() {
+        account.history.clear();
+    }
     let (ip, other) = split_blacklist(std::mem::take(&mut users.connection_blacklist));
     users.connection_blacklist = other;
     if let Some(application) = package.application.as_mut() {
@@ -326,7 +335,22 @@ fn replace_blacklist(app: &AppHandle, list: &[BlacklistEntry], ip: bool) -> Resu
     connection_repository::save_blacklist(app, &entries)
 }
 fn apply_users(app: &AppHandle, users: &UsersData) -> Result<(), String> {
-    account_repository::save(app, &users.accounts)?;
+    let known = account_repository::load(app);
+    let accounts: Vec<StoredAccount> = users
+        .accounts
+        .iter()
+        .cloned()
+        .map(|mut account| {
+            if let Some(local) = known
+                .iter()
+                .find(|a| !account.id.is_empty() && a.id == account.id)
+            {
+                account.history = local.history.clone();
+            }
+            account
+        })
+        .collect();
+    account_repository::save(app, &accounts)?;
     replace_blacklist(app, &users.connection_blacklist, false)?;
     let mut settings = setting_repository::load(app);
     settings.users = users.display_prefs.clone();

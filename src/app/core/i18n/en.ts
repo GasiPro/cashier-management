@@ -1211,5 +1211,10 @@ export const ENGLISH_PACK: LanguagePack = {
     "Coupures": "Denominations",
     "Long": "Long",
     "AAAA/MM/JJ": "YYYY/MM/DD",
+    "Historique des comptes": "Account history",
+    "Création, suspension, réactivation et modification des comptes.": "Creation, suspension, reactivation and modification of accounts.",
+    "Motif": "Reason",
+    "Suspension": "Suspension",
+    "Modification": "Modification",
   },
 };
