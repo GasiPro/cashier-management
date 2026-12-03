@@ -4,15 +4,42 @@ export type ImportMode = 'merge' | 'replace';
 export interface UsersSummary {
   accounts: number;
   blacklist: number;
+  display_profiles: number;
 }
 export interface ApplicationSummary {
-  display_profiles: number;
-  organization: string | null;
+  blacklist: number;
+  organization: { name: string; email: string; phone: string } | null;
   mode: AppMode | null;
+  activated: boolean;
+  has_product_key: boolean;
+  max_connected_devices: number;
+  custom_port: number | null;
+  internet_enabled: boolean;
+  locale: { language: string; region: string };
+  datetime: {
+    auto: boolean;
+    timezone: string;
+    hour12: boolean;
+    dateFormat: string;
+    offsetSecs: number;
+    utcOffsetSecs: number;
+  };
 }
 export interface BusinessSummary {
   orders: number;
+  orders_pending: number;
+  orders_paid: number;
+  orders_rejected: number;
+  next_order_id: number;
+  next_group_id: number;
   pricing_items: number;
+  pricing_categories: number;
+  pricing_available: number;
+  pricing_editable: number;
+  pricing_rules: number;
+  currency: string;
+  custom_currencies: number;
+  denominations: number;
   stock_items: number;
   reports: number;
 }

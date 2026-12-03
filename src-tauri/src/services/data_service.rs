@@ -10,14 +10,14 @@ use crate::infrastructure::filesystem::{
     config_file_path, load_binary_file, machine_id, machine_name, read_json, write_json,
 };
 use crate::models::account::{AccountStatus, UserType};
-use crate::models::connection::next_blacklist_id;
+use crate::models::connection::{next_blacklist_id, BlacklistEntry, BlacklistType};
 use crate::models::data_transfer::{
     ApplicationData, ApplicationSummary, BusinessData, BusinessSummary, DataCategory, DataSummary,
     DeviceBlueprint, ExportPackage, ExportPrepared, ImportApplied, ImportMode, ImportPicked,
     ImportWarning, PricingData, SourceBlueprint, SourceSummary, StockBackup, UserBlueprint, UsersData,
     UsersSummary, EXPORT_FORMAT, EXPORT_VERSION,
 };
-use crate::models::order::Order;
+use crate::models::order::{Order, OrderStatus};
 use crate::models::report::Report;
 use crate::models::setting::{AppMode, AppSettings};
 use crate::repositories::order_repository::OrderApi;
@@ -30,7 +30,7 @@ use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use argon2::Argon2;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
@@ -97,10 +97,24 @@ fn open(bytes: &[u8], password: &str) -> Result<Vec<u8>, String> {
 fn next_free(current: i64, used: impl Iterator<Item = i64>) -> i64 {
     used.map(|id| id.saturating_add(1)).fold(current, i64::max)
 }
+fn split_blacklist(entries: Vec<BlacklistEntry>) -> (Vec<BlacklistEntry>, Vec<BlacklistEntry>) {
+    entries
+        .into_iter()
+        .partition(|entry| entry.entry_type == BlacklistType::Ip)
+}
 fn users_data(app: &AppHandle) -> UsersData {
     UsersData {
         accounts: account_repository::load(app),
-        connection_blacklist: connection_repository::load_blacklist(app),
+        connection_blacklist: split_blacklist(connection_repository::load_blacklist(app)).1,
+        display_prefs: setting_repository::load(app).users,
+    }
+}
+fn application_data(app: &AppHandle) -> ApplicationData {
+    let mut settings = setting_repository::load(app);
+    settings.users.clear();
+    ApplicationData {
+        settings,
+        ip_blacklist: split_blacklist(connection_repository::load_blacklist(app)).0,
     }
 }
 fn business_data(app: &AppHandle) -> BusinessData {
@@ -159,9 +173,7 @@ fn export_package(
         exported_at: clock::now_utc().to_rfc3339(),
         source: source_blueprint(app, username),
         users: has(DataCategory::Users).then(|| users_data(app)),
-        application: has(DataCategory::Application).then(|| ApplicationData {
-            settings: setting_repository::load(app),
-        }),
+        application: has(DataCategory::Application).then(|| application_data(app)),
         business: has(DataCategory::Business).then(|| business_data(app)),
     })
 }
@@ -177,24 +189,57 @@ fn summarize(package: &ExportPackage) -> DataSummary {
         users: package.users.as_ref().map(|users| UsersSummary {
             accounts: users.accounts.len(),
             blacklist: users.connection_blacklist.len(),
+            display_profiles: users.display_prefs.len(),
         }),
         application: package
             .application
             .as_ref()
             .map(|application| ApplicationSummary {
-                display_profiles: application.settings.users.len(),
-                organization: application
-                    .settings
-                    .organization
-                    .as_ref()
-                    .map(|organization| organization.name.clone()),
+                blacklist: application.ip_blacklist.len(),
+                organization: application.settings.organization.clone(),
                 mode: application.settings.mode,
+                activated: application.settings.activated,
+                has_product_key: !application.settings.product_key.is_empty(),
+                max_connected_devices: application.settings.max_connected_devices,
+                custom_port: application.settings.custom_port,
+                internet_enabled: application.settings.internet_enabled,
+                locale: application.settings.locale.clone(),
+                datetime: application.settings.datetime.clone(),
             }),
-        business: package.business.as_ref().map(|business| BusinessSummary {
-            orders: business.orders.len(),
-            pricing_items: business.pricing.items.len(),
-            stock_items: business.stock.quantities.len(),
-            reports: business.reports.len(),
+        business: package.business.as_ref().map(|business| {
+            let count = |status: OrderStatus| {
+                business
+                    .orders
+                    .iter()
+                    .filter(|order| order.status == status)
+                    .count()
+            };
+            let items = &business.pricing.items;
+            BusinessSummary {
+                orders: business.orders.len(),
+                orders_pending: count(OrderStatus::EnAttente),
+                orders_paid: count(OrderStatus::Paye),
+                orders_rejected: count(OrderStatus::Rejetee),
+                next_order_id: business.next_order_id,
+                next_group_id: business.next_group_id,
+                pricing_items: items.len(),
+                pricing_categories: items
+                    .iter()
+                    .map(|item| item.category.as_str())
+                    .collect::<HashSet<_>>()
+                    .len(),
+                pricing_available: items.iter().filter(|item| item.available).count(),
+                pricing_editable: items.iter().filter(|item| item.price_editable).count(),
+                pricing_rules: items
+                    .iter()
+                    .filter(|item| item.majoration.is_some() || item.reduction.is_some())
+                    .count(),
+                currency: business.pricing.currency.clone(),
+                custom_currencies: business.pricing.custom_currencies.len(),
+                denominations: business.pricing.denominations.len(),
+                stock_items: business.stock.quantities.len(),
+                reports: business.reports.len(),
+            }
         }),
     }
 }
@@ -210,10 +255,36 @@ fn validate_settings(settings: &mut AppSettings) -> Result<(), String> {
     }
     settings.max_connected_devices = clamp_max_connected_devices(settings.max_connected_devices);
     settings.custom_port = settings.custom_port.filter(|port| is_valid_custom_port(*port));
-    for prefs in settings.users.values_mut() {
+    Ok(())
+}
+fn normalize_package(package: &mut ExportPackage) {
+    let legacy_prefs = package
+        .application
+        .as_mut()
+        .map(|application| std::mem::take(&mut application.settings.users))
+        .unwrap_or_default();
+    let Some(users) = package.users.as_mut() else {
+        return;
+    };
+    for (key, prefs) in legacy_prefs {
+        users.display_prefs.entry(key).or_insert(prefs);
+    }
+    for prefs in users.display_prefs.values_mut() {
         prefs.font_size = clamp_font_size(prefs.font_size);
     }
-    Ok(())
+    let (ip, other) = split_blacklist(std::mem::take(&mut users.connection_blacklist));
+    users.connection_blacklist = other;
+    if let Some(application) = package.application.as_mut() {
+        for entry in ip {
+            let known = application
+                .ip_blacklist
+                .iter()
+                .any(|e| e.value.eq_ignore_ascii_case(&entry.value));
+            if !known {
+                application.ip_blacklist.push(entry);
+            }
+        }
+    }
 }
 fn parse_package(bytes: &[u8]) -> Result<ExportPackage, String> {
     let mut package: ExportPackage =
@@ -239,11 +310,33 @@ fn parse_package(bytes: &[u8]) -> Result<ExportPackage, String> {
     if let Some(application) = package.application.as_mut() {
         validate_settings(&mut application.settings)?;
     }
+    normalize_package(&mut package);
     Ok(package)
+}
+fn replace_blacklist(app: &AppHandle, list: &[BlacklistEntry], ip: bool) -> Result<(), String> {
+    let mut entries: Vec<BlacklistEntry> = connection_repository::load_blacklist(app)
+        .into_iter()
+        .filter(|entry| (entry.entry_type == BlacklistType::Ip) != ip)
+        .collect();
+    for incoming in list {
+        let mut entry = incoming.clone();
+        entry.id = next_blacklist_id();
+        entries.push(entry);
+    }
+    connection_repository::save_blacklist(app, &entries)
 }
 fn apply_users(app: &AppHandle, users: &UsersData) -> Result<(), String> {
     account_repository::save(app, &users.accounts)?;
-    connection_repository::save_blacklist(app, &users.connection_blacklist)
+    replace_blacklist(app, &users.connection_blacklist, false)?;
+    let mut settings = setting_repository::load(app);
+    settings.users = users.display_prefs.clone();
+    setting_repository::save(app, &settings)
+}
+fn apply_application(app: &AppHandle, application: &ApplicationData) -> Result<(), String> {
+    let mut settings = application.settings.clone();
+    settings.users = setting_repository::load(app).users;
+    setting_repository::save(app, &settings)?;
+    replace_blacklist(app, &application.ip_blacklist, true)
 }
 fn apply_business(app: &AppHandle, business: &BusinessData) -> Result<(), String> {
     let next_order_id = next_free(business.next_order_id, business.orders.iter().map(|o| o.id));
@@ -277,8 +370,19 @@ fn merge_users(app: &AppHandle, users: &UsersData) -> Result<(), String> {
         }
     }
     account_repository::save(app, &accounts)?;
+    merge_blacklist(app, &users.connection_blacklist)?;
+    let mut settings = setting_repository::load(app);
+    for (key, prefs) in &users.display_prefs {
+        settings
+            .users
+            .entry(key.clone())
+            .or_insert_with(|| prefs.clone());
+    }
+    setting_repository::save(app, &settings)
+}
+fn merge_blacklist(app: &AppHandle, list: &[BlacklistEntry]) -> Result<(), String> {
     let mut blacklist = connection_repository::load_blacklist(app);
-    for incoming in &users.connection_blacklist {
+    for incoming in list {
         let known = blacklist.iter().any(|e| {
             e.entry_type == incoming.entry_type && e.value.eq_ignore_ascii_case(&incoming.value)
         });
@@ -291,14 +395,7 @@ fn merge_users(app: &AppHandle, users: &UsersData) -> Result<(), String> {
     connection_repository::save_blacklist(app, &blacklist)
 }
 fn merge_application(app: &AppHandle, application: &ApplicationData) -> Result<(), String> {
-    let mut settings = setting_repository::load(app);
-    for (key, prefs) in &application.settings.users {
-        settings
-            .users
-            .entry(key.clone())
-            .or_insert_with(|| prefs.clone());
-    }
-    setting_repository::save(app, &settings)
+    merge_blacklist(app, &application.ip_blacklist)
 }
 fn merge_orders(
     orders: &mut Vec<Order>,
@@ -441,7 +538,7 @@ fn apply_package(
         if merge {
             merge_application(app, application)?;
         } else {
-            setting_repository::save(app, &application.settings)?;
+            apply_application(app, application)?;
         }
     }
     if let Some(business) = &package.business {

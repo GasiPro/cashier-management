@@ -3,7 +3,9 @@ use crate::models::connection::BlacklistEntry;
 use crate::models::order::Order;
 use crate::models::pricing::{Currency, ServiceItem};
 use crate::models::report::Report;
-use crate::models::setting::{AppMode, AppSettings};
+use crate::models::setting::{
+    AppMode, AppSettings, DateTimeSettings, DisplayPrefs, LocaleSettings, Organization,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 pub const EXPORT_FORMAT: &str = "gasipro-data-export";
@@ -19,10 +21,14 @@ pub enum DataCategory {
 pub struct UsersData {
     pub accounts: Vec<StoredAccount>,
     pub connection_blacklist: Vec<BlacklistEntry>,
+    #[serde(default)]
+    pub display_prefs: HashMap<String, DisplayPrefs>,
 }
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ApplicationData {
     pub settings: AppSettings,
+    #[serde(default)]
+    pub ip_blacklist: Vec<BlacklistEntry>,
 }
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PricingData {
@@ -79,17 +85,37 @@ pub struct ExportPackage {
 pub struct UsersSummary {
     pub accounts: usize,
     pub blacklist: usize,
+    pub display_profiles: usize,
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct ApplicationSummary {
-    pub display_profiles: usize,
-    pub organization: Option<String>,
+    pub blacklist: usize,
+    pub organization: Option<Organization>,
     pub mode: Option<AppMode>,
+    pub activated: bool,
+    pub has_product_key: bool,
+    pub max_connected_devices: u32,
+    pub custom_port: Option<u16>,
+    pub internet_enabled: bool,
+    pub locale: LocaleSettings,
+    pub datetime: DateTimeSettings,
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct BusinessSummary {
     pub orders: usize,
+    pub orders_pending: usize,
+    pub orders_paid: usize,
+    pub orders_rejected: usize,
+    pub next_order_id: i64,
+    pub next_group_id: i64,
     pub pricing_items: usize,
+    pub pricing_categories: usize,
+    pub pricing_available: usize,
+    pub pricing_editable: usize,
+    pub pricing_rules: usize,
+    pub currency: String,
+    pub custom_currencies: usize,
+    pub denominations: usize,
     pub stock_items: usize,
     pub reports: usize,
 }
