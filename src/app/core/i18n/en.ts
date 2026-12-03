@@ -1216,5 +1216,9 @@ export const ENGLISH_PACK: LanguagePack = {
     "Motif": "Reason",
     "Suspension": "Suspension",
     "Modification": "Modification",
+    "supprimé": "removed",
+    "Supprimés : {accounts} compte(s), {items} article(s). Leur nom reste affiché, suivi de « supprimé ».": "Removed: {accounts} account(s), {items} item(s). Their name stays displayed, followed by \"removed\".",
+    "Les noms encore liés aux données remplacées (historique, commandes, journaux) restent affichés, suivis de « supprimé ».": "Names still linked to the replaced data (history, orders, logs) stay displayed, followed by \"removed\".",
+    "La fusion ajoute seulement ce qui manque : aucune donnée existante ni aucun historique n'est modifié.": "Merging only adds what is missing: no existing data or history is changed.",
   },
 };

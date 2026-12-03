@@ -21,6 +21,7 @@ import type {
   DataSummary,
   HistoryCategory,
   HistorySummary,
+  ImportApplied,
   ImportMode,
   ImportWarning,
 } from '../../../data/transfer/transfer.model';
@@ -338,8 +339,9 @@ export class DataPage implements OnInit, OnDestroy {
     if (!pending?.groups || !mode || !this.canConfirmImport()) return;
     this.authError.set('');
     this.busy.set(true);
+    let applied: ImportApplied;
     try {
-      await applyImport(pending.path, this.password(), this.filePassword(), mode);
+      applied = await applyImport(pending.path, this.password(), this.filePassword(), mode);
     } catch (e) {
       this.authError.set(rawError(e, IMPORT_ERROR));
       this.password.set('');
@@ -351,7 +353,15 @@ export class DataPage implements OnInit, OnDestroy {
     this.busy.set(false);
     this.importPending.set(null);
     this.importMode.set(null);
-    this.notice.set(translate('Données importées.'));
+    const { accounts, items } = applied.removed;
+    this.notice.set(
+      accounts + items > 0
+        ? `${translate('Données importées.')} ${translate(
+            'Supprimés : {accounts} compte(s), {items} article(s). Leur nom reste affiché, suivi de « supprimé ».',
+            { accounts, items },
+          )}`
+        : translate('Données importées.'),
+    );
     this.restarting.set(true);
     this.relaunchTimer = setTimeout(() => {
       void relaunch();

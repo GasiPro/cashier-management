@@ -120,7 +120,7 @@
                 <p class="text-xs text-gray-400">{{ formatPaidTime(group) }}</p>
                 @if (group.counterUsername) {
                 <span class="text-[10px] bg-gray-100 text-gray-600 font-medium px-2 py-0.5 rounded-full whitespace-nowrap">
-                  {{ group.counterUsername }}
+                  {{ group.counterUsername | removedUser }}
                 </span>
                 }
               </div>

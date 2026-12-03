@@ -72,6 +72,7 @@ const HISTORY_EXPORT_LABELS = [
   'Service',
   'Statut',
   'Suspension',
+  'supprimé',
   'Stock épuisé',
   'Type',
   'Utilisateur',

@@ -18,6 +18,7 @@ import type {
 } from '../../../data/pricing/pricing.model';
 import { Badge, BadgeTone } from '../../../shared/ui/badge/badge';
 import { PendingFab } from '../../../shared/ui/pending-fab/pending-fab';
+import { RemovedItemPipe, RemovedUserPipe } from '../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { translate } from '../../../core/i18n/translate';
 import { activeLocale } from '../../../core/i18n/locale';
@@ -96,7 +97,7 @@ const COPIED_FEEDBACK_MS = 1500;
 @Component({
   selector: 'app-admin-pricing',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, Badge, PendingFab, TranslatePipe],
+  imports: [FormsModule, NgTemplateOutlet, Badge, PendingFab, TranslatePipe, RemovedItemPipe, RemovedUserPipe],
   templateUrl: './pricing.page.html',
 })
 export class PricingPage implements OnInit, OnDestroy {

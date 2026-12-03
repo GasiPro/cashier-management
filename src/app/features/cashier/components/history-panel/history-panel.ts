@@ -11,11 +11,12 @@ import {
 } from '../../../../data/order/order.utils';
 import { HistoriqueDayGroup } from '../../cashier.store';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { RemovedUserPipe } from '../../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
 @Component({
   selector: 'app-history-panel',
   standalone: true,
-  imports: [CommonModule, MoneyPipe, TranslatePipe],
+  imports: [CommonModule, MoneyPipe, TranslatePipe, RemovedUserPipe],
   templateUrl: './history-panel.html',
 })
 export class HistoryPanel {

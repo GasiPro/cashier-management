@@ -67,7 +67,7 @@
                 {{ row.record.payload.title }} — <span class="capitalize">{{ row.record.payload.dateLabel }}</span>
               </p>
               <p class="text-xs text-gray-400 mt-0.5 truncate">
-                {{ 'Par' | t }} <span class="font-medium text-gray-600">{{ row.record.cashier_username }}</span>{{ ', le {created_at} à {created_at2}' | t: { created_at: (row.record.created_at | clockDate), created_at2: (row.record.created_at | time) } }}
+                {{ 'Par' | t }} <span class="font-medium text-gray-600">{{ row.record.cashier_username | removedUser }}</span>{{ ', le {created_at} à {created_at2}' | t: { created_at: (row.record.created_at | clockDate), created_at2: (row.record.created_at | time) } }}
               </p>
             </div>
           </button>

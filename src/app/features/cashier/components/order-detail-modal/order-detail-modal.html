@@ -12,7 +12,7 @@
           {{ formatGroupId(group.groupId) }}
         </h2>
         @if (group.counterUsername) {
-        <p class="text-xs text-gray-400 mt-0.5">{{ 'Envoyée par' | t }} <span class="font-medium text-gray-500">{{ group.counterUsername }}</span></p>
+        <p class="text-xs text-gray-400 mt-0.5">{{ 'Envoyée par' | t }} <span class="font-medium text-gray-500">{{ group.counterUsername | removedUser }}</span></p>
         }
         <p class="text-xs text-gray-400 mt-0.5">
           {{ isGroupPending(group) ? formatCreatedLabel(group) : formatPaidLabel(group) }}

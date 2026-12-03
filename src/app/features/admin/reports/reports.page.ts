@@ -14,6 +14,7 @@ import { ReportRecord, formatReportId } from '../../../data/report/report.model'
 import { ClockDatePipe } from '../../../shared/pipes/clock-date.pipe';
 import { TimePipe } from '../../../shared/pipes/time.pipe';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
+import { RemovedUserPipe } from '../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { translate } from '../../../core/i18n/translate';
 interface ReportRow {
@@ -48,7 +49,7 @@ function toRow(record: ReportRecord): ReportRow {
 @Component({
   selector: 'app-admin-reports',
   standalone: true,
-  imports: [CommonModule, ClockDatePipe, TimePipe, MoneyPipe, TranslatePipe],
+  imports: [CommonModule, ClockDatePipe, TimePipe, MoneyPipe, TranslatePipe, RemovedUserPipe],
   templateUrl: './reports.page.html',
 })
 export class ReportsPage implements OnInit, OnDestroy {

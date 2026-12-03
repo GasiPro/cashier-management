@@ -111,7 +111,7 @@
               @if (ruleStatus(entry); as status) {
               <app-badge [tone]="status.tone">{{ status.label | t }}</app-badge>
               }
-              <p class="text-sm font-medium text-[#1A1A1A] truncate">{{ entry.service_type }}</p>
+              <p class="text-sm font-medium text-[#1A1A1A] truncate">{{ entry.service_type | removedItem: entry.item_id }}</p>
             </div>
             <div class="flex items-center gap-2">
               <time class="text-xs text-gray-400 tabular-nums" [attr.datetime]="entry.at">{{ formatAt(entry.at) }}</time>
@@ -127,12 +127,12 @@
             {{ 'vs' | t }}
             <span class="font-medium text-gray-700">{{ money(h.applied_price) }} {{ currency() }}</span>
             <span class="text-gray-400"> ({{ deltaLabel(h) }})</span>
-            <span class="text-gray-400"> {{ '· Comptoir {counter_username}' | t: { counter_username: (h.counter_username) } }}</span>
+            <span class="text-gray-400"> {{ '· Comptoir {counter_username}' | t: { counter_username: (h.counter_username | removedUser: h.counter_id) } }}</span>
           </p>
           } @else if (entry.log; as l) {
           <p class="text-xs text-gray-500 tabular-nums">
             {{ logLabel(l) }}
-            <span class="text-gray-400"> {{ '· Admin {admin_username}' | t: { admin_username: (l.admin_username) } }}</span>
+            <span class="text-gray-400"> {{ '· Admin {admin_username}' | t: { admin_username: (l.admin_username | removedUser: l.admin_id) } }}</span>
           </p>
           }
         </button>
@@ -154,7 +154,7 @@
             @if (entry.history; as h) {
             <span class="flex items-center gap-1.5 min-w-0">
               {{ 'Comptoir' | t }}
-              <span class="font-medium text-gray-600">{{ h.counter_username }}</span>
+              <span class="font-medium text-gray-600">{{ h.counter_username | removedUser: h.counter_id }}</span>
               @if (h.counter_id) {
               <ng-container [ngTemplateOutlet]="copyId"
                 [ngTemplateOutletContext]="{ key: entry.key + '-counter', value: h.counter_id, label: h.counter_username }" />
@@ -168,7 +168,7 @@
             } @else if (entry.log; as l) {
             <span class="flex items-center gap-1.5 min-w-0">
               {{ 'Admin' | t }}
-              <span class="font-medium text-gray-600">{{ l.admin_username }}</span>
+              <span class="font-medium text-gray-600">{{ l.admin_username | removedUser: l.admin_id }}</span>
               @if (l.admin_id) {
               <ng-container [ngTemplateOutlet]="copyId"
                 [ngTemplateOutletContext]="{ key: entry.key + '-admin', value: l.admin_id, label: l.admin_username }" />

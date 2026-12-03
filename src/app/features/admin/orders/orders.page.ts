@@ -8,6 +8,7 @@ import { OrderGroup, OrderLine } from '../../../data/order/order.model';
 import { buildGroups, formatGroupId, getGroupItemsSummary } from '../../../data/order/order.utils';
 import { localeDate, localeTime, msUntilNextDay, startOfTodayMs } from '../../../core/display/datetime-settings';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
+import { RemovedUserPipe } from '../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { translate } from '../../../core/i18n/translate';
 type StatusFilter = 'all' | OrderLine['status'];
@@ -15,7 +16,7 @@ type SortKey = 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc';
 @Component({
   selector: 'app-admin-orders',
   standalone: true,
-  imports: [CommonModule, FormsModule, MoneyPipe, TranslatePipe],
+  imports: [CommonModule, FormsModule, MoneyPipe, TranslatePipe, RemovedUserPipe],
   templateUrl: './orders.page.html'
 })
 export class OrdersPage implements OnDestroy {

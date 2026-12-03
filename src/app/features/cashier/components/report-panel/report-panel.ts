@@ -22,12 +22,13 @@ import {
 import * as reportCalc from '../../../../data/report/report.calculator';
 import { formatIsoDate, parseIsoDate } from '../../../../shared/utils/date';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { RemovedUserPipe } from '../../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
 import { translate } from '../../../../core/i18n/translate';
 @Component({
   selector: 'app-report-panel',
   standalone: true,
-  imports: [CommonModule, MoneyPipe, TranslatePipe],
+  imports: [CommonModule, MoneyPipe, TranslatePipe, RemovedUserPipe],
   templateUrl: './report-panel.html',
 })
 export class ReportPanel {

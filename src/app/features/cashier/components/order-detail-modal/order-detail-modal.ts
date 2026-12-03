@@ -12,12 +12,13 @@ import {
   isLineIncreased,
 } from '../../../../data/order/order.utils';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
+import { RemovedUserPipe } from '../../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
 import { translate } from '../../../../core/i18n/translate';
 @Component({
   selector: 'app-order-detail-modal',
   standalone: true,
-  imports: [CommonModule, MoneyPipe, TranslatePipe],
+  imports: [CommonModule, MoneyPipe, TranslatePipe, RemovedUserPipe],
   templateUrl: './order-detail-modal.html',
 })
 export class OrderDetailModal {

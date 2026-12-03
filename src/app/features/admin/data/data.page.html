@@ -189,6 +189,11 @@
     {{ (mode === 'replace'
       ? 'Les données actuelles couvertes par ce fichier seront remplacées par celles de la sauvegarde. L\'app redémarrera ensuite.'
       : 'Les données actuelles sont conservées et celles de la sauvegarde sont ajoutées. L\'app redémarrera ensuite.') | t }}
+    <span class="block mt-1.5">
+      {{ (mode === 'replace'
+        ? 'Les noms encore liés aux données remplacées (historique, commandes, journaux) restent affichés, suivis de « supprimé ».'
+        : 'La fusion ajoute seulement ce qui manque : aucune donnée existante ni aucun historique n\'est modifié.') | t }}
+    </span>
   </div>
   <ng-container *ngTemplateOutlet="summary; context: { $implicit: groups }" />
   <ng-container *ngTemplateOutlet="adminPassword" />

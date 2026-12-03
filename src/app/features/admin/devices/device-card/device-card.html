@@ -9,7 +9,7 @@
           <span class="sr-only">{{ 'En ligne' | t }}</span>
         </span>
         }
-        <p class="text-sm font-semibold text-[#1A1A1A] truncate">{{ device().username }}</p>
+        <p class="text-sm font-semibold text-[#1A1A1A] truncate">{{ device().username | removedUser: device().account_id }}</p>
         <app-badge tone="brand">{{ roleLabel() }}</app-badge>
       </div>
       <p class="text-xs text-gray-500 mt-1 truncate" [attr.title]="device().machine">{{ device().machine }}</p>

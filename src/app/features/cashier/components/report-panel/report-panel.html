@@ -214,7 +214,7 @@
         <div class="space-y-2">
           @for (counter of rapportByCounter(); track counter.username) {
           <div class="flex items-center gap-3">
-            <span class="text-sm text-gray-600 w-24 truncate flex-shrink-0" [title]="counter.username">{{ counter.username }}</span>
+            <span class="text-sm text-gray-600 w-24 truncate flex-shrink-0" [title]="counter.username">{{ counter.username | removedUser }}</span>
             <div class="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
               <div class="h-full bg-[#1E3A5F] rounded-full"
                    [style.width.%]="rapportRevenue() === 0 ? 0 : (counter.total / rapportRevenue()) * 100"></div>
@@ -271,7 +271,7 @@
         }
         @for (section of rapportGroupsByUsername(); track section.username) {
         <div class="mt-4 first:mt-0">
-          <p class="text-sm font-semibold text-[#1A1A1A] mb-1">{{ section.username }}</p>
+          <p class="text-sm font-semibold text-[#1A1A1A] mb-1">{{ section.username | removedUser }}</p>
           @for (group of section.groups; track group.category) {
           <p class="text-xs font-semibold text-[#1E3A5F] uppercase tracking-wide mt-3 mb-1 first:mt-0">
             {{ '- ' + group.category }}
@@ -308,7 +308,7 @@
           }
           }
           <div class="flex items-center justify-between px-1 pt-2 mt-1 border-t border-gray-100">
-            <span class="text-xs font-semibold text-gray-500">{{ 'Total {username}' | t: { username: (section.username) } }}</span>
+            <span class="text-xs font-semibold text-gray-500">{{ 'Total {username}' | t: { username: (section.username | removedUser) } }}</span>
             <span class="text-sm font-semibold text-[#1A1A1A] tabular-nums">{{ section.total | money }}</span>
           </div>
         </div>

@@ -102,7 +102,7 @@
               <app-badge [tone]="entry.order_group_id === null ? 'info' : 'warning'">
                 {{ entry.order_group_id === null ? ('Manuel' | t) : ('Commande' | t) }}
               </app-badge>
-              <p class="text-sm font-medium text-[#1A1A1A] truncate">{{ entry.item_label }}</p>
+              <p class="text-sm font-medium text-[#1A1A1A] truncate">{{ entry.item_label | removedItem: entry.item_id }}</p>
               <app-badge [tone]="typeTone(entry.item_type)">{{ typeLabel(entry.item_type) }}</app-badge>
             </div>
             <div class="flex items-center gap-2">
@@ -142,7 +142,7 @@
           <div>
             <dt class="text-gray-400">{{ 'Article' | t }}</dt>
             <dd class="flex items-center gap-1.5 min-w-0">
-              <span class="font-medium text-gray-700 truncate">{{ entry.item_label }}</span>
+              <span class="font-medium text-gray-700 truncate">{{ entry.item_label | removedItem: entry.item_id }}</span>
               <span class="text-gray-400 truncate">· {{ typeLabel(entry.item_type) }} · {{ entry.item_category }}</span>
             </dd>
             <dd class="mt-1">
@@ -152,7 +152,7 @@
           </div>
           <div>
             <dt class="text-gray-400">{{ entry.order_group_id === null ? ('Administrateur' | t) : ('Commande validée par' | t) }}</dt>
-            <dd class="font-medium text-gray-700">{{ entry.admin_username || ('Inconnu' | t) }}</dd>
+            <dd class="font-medium text-gray-700">{{ entry.admin_username ? (entry.admin_username | removedUser: entry.admin_id) : ('Inconnu' | t) }}</dd>
             @if (entry.admin_id) {
             <dd class="mt-1">
               <ng-container [ngTemplateOutlet]="copyId"

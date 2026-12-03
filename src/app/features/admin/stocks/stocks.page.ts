@@ -12,6 +12,7 @@ import * as stockApi from '../../../data/stock/stock.api';
 import type { StockAction, StockHistoryEntry, StockItem, StockItemFields } from '../../../data/stock/stock.model';
 import { Badge, BadgeTone } from '../../../shared/ui/badge/badge';
 import { PendingFab } from '../../../shared/ui/pending-fab/pending-fab';
+import { RemovedItemPipe, RemovedUserPipe } from '../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { translate } from '../../../core/i18n/translate';
 import { activeLocale } from '../../../core/i18n/locale';
@@ -31,7 +32,7 @@ const TYPE_OPTIONS: { value: PricingItemType; label: string }[] = [
 @Component({
   selector: 'app-admin-stocks',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, Badge, PendingFab, TranslatePipe],
+  imports: [FormsModule, NgTemplateOutlet, Badge, PendingFab, TranslatePipe, RemovedItemPipe, RemovedUserPipe],
   templateUrl: './stocks.page.html',
 })
 export class StocksPage implements OnInit, OnDestroy {

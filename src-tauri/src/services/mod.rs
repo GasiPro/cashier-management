@@ -7,6 +7,7 @@ pub mod internet_service;
 pub mod notice_service;
 pub mod order_service;
 pub mod pricing_service;
+pub mod removed_service;
 pub mod report_service;
 pub mod setting_service;
 pub mod stock_service;

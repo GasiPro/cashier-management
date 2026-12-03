@@ -1,7 +1,9 @@
 use crate::config::clock;
 use crate::models::account::{StoredAccount, UserType};
 use crate::models::connection::{ConnectionEvent, ConnectionHistoryEntry};
-use crate::models::data_transfer::{HistoryCategory, HistoryExportPrepared, HistorySummary};
+use crate::models::data_transfer::{
+    HistoryCategory, HistoryExportPrepared, HistorySummary, RemovedLinks,
+};
 use crate::models::pricing::{
     PriceAdjustmentKind, PriceHistoryEntry, PriceLogAction, PriceLogEntry, PricePeak,
     ServiceItemType,
@@ -10,12 +12,14 @@ use crate::models::stock::{StockAction, StockHistoryEntry};
 use crate::repositories::{
     account_repository, connection_repository, pricing_repository, stock_repository,
 };
+use crate::services::removed_service;
 use chrono::{DateTime, FixedOffset};
 use rust_xlsxwriter::{Format, Workbook, XlsxError};
 use std::collections::HashMap;
 use tauri::AppHandle;
 const NO_CATEGORY: &str = "Aucune catégorie sélectionnée.";
 const COLUMN_WIDTH: f64 = 22.0;
+const REMOVED: &str = "supprimé";
 const CONNECTION_HEADERS: [&str; 13] = [
     "ID",
     "Utilisateur",
@@ -97,6 +101,13 @@ enum Cell {
 fn text(value: impl Into<String>) -> Cell {
     Cell::Text(value.into())
 }
+fn named(value: &str, removed: bool, l: &Labels) -> Cell {
+    if removed && !value.is_empty() {
+        Cell::Text(format!("{value} ({})", l.t(REMOVED)))
+    } else {
+        text(value)
+    }
+}
 fn number(value: i64) -> Cell {
     Cell::Number(value as f64)
 }
@@ -170,13 +181,18 @@ fn stock_action_label(value: StockAction) -> &'static str {
         StockAction::Empty => "Stock épuisé",
     }
 }
-fn connection_rows(entries: &[ConnectionHistoryEntry], zone: &FixedOffset, l: &Labels) -> Vec<Vec<Cell>> {
+fn connection_rows(
+    entries: &[ConnectionHistoryEntry],
+    zone: &FixedOffset,
+    l: &Labels,
+    removed: &RemovedLinks,
+) -> Vec<Vec<Cell>> {
     entries
         .iter()
         .map(|e| {
             vec![
                 number(e.id),
-                text(e.username.as_str()),
+                named(&e.username, removed.user(&e.username, &e.account_id), l),
                 text(l.t(user_type_label(e.user_type))),
                 text(e.machine.as_str()),
                 text(e.device_id.as_str()),
@@ -210,18 +226,27 @@ fn account_rows(accounts: &[StoredAccount], zone: &FixedOffset, l: &Labels) -> V
         })
         .collect()
 }
-fn price_history_rows(entries: &[PriceHistoryEntry], zone: &FixedOffset, l: &Labels) -> Vec<Vec<Cell>> {
+fn price_history_rows(
+    entries: &[PriceHistoryEntry],
+    zone: &FixedOffset,
+    l: &Labels,
+    removed: &RemovedLinks,
+) -> Vec<Vec<Cell>> {
     entries
         .iter()
         .map(|e| {
             vec![
                 text(e.id.as_str()),
                 text(when(&e.at, zone)),
-                text(e.counter_username.as_str()),
+                named(
+                    &e.counter_username,
+                    removed.user(&e.counter_username, &e.counter_id),
+                    l,
+                ),
                 text(e.counter_id.as_str()),
                 number(e.order_id),
                 text(e.item_id.as_str()),
-                text(e.service_type.as_str()),
+                named(&e.service_type, removed.item(&e.item_id), l),
                 text(l.t(adjustment_label(e.kind))),
                 number(i64::from(e.normal_price)),
                 number(i64::from(e.applied_price)),
@@ -230,7 +255,12 @@ fn price_history_rows(entries: &[PriceHistoryEntry], zone: &FixedOffset, l: &Lab
         })
         .collect()
 }
-fn price_log_rows(entries: &[PriceLogEntry], zone: &FixedOffset, l: &Labels) -> Vec<Vec<Cell>> {
+fn price_log_rows(
+    entries: &[PriceLogEntry],
+    zone: &FixedOffset,
+    l: &Labels,
+    removed: &RemovedLinks,
+) -> Vec<Vec<Cell>> {
     entries
         .iter()
         .map(|e| {
@@ -243,10 +273,14 @@ fn price_log_rows(entries: &[PriceLogEntry], zone: &FixedOffset, l: &Labels) -> 
             vec![
                 text(e.id.as_str()),
                 text(when(&e.at, zone)),
-                text(e.admin_username.as_str()),
+                named(
+                    &e.admin_username,
+                    removed.user(&e.admin_username, &e.admin_id),
+                    l,
+                ),
                 text(e.admin_id.as_str()),
                 text(e.item_id.as_str()),
-                text(e.service_type.as_str()),
+                named(&e.service_type, removed.item(&e.item_id), l),
                 text(l.t(price_action_label(e.action))),
                 text(e.kind.map(|k| l.t(adjustment_label(k))).unwrap_or_default()),
                 optional_number(e.before.map(i64::from)),
@@ -256,17 +290,26 @@ fn price_log_rows(entries: &[PriceLogEntry], zone: &FixedOffset, l: &Labels) -> 
         })
         .collect()
 }
-fn stock_rows(entries: &[StockHistoryEntry], zone: &FixedOffset, l: &Labels) -> Vec<Vec<Cell>> {
+fn stock_rows(
+    entries: &[StockHistoryEntry],
+    zone: &FixedOffset,
+    l: &Labels,
+    removed: &RemovedLinks,
+) -> Vec<Vec<Cell>> {
     entries
         .iter()
         .map(|e| {
             vec![
                 number(e.id),
                 text(when(&e.at, zone)),
-                text(e.admin_username.as_str()),
+                named(
+                    &e.admin_username,
+                    removed.user(&e.admin_username, &e.admin_id),
+                    l,
+                ),
                 text(e.admin_id.as_str()),
                 text(e.item_id.as_str()),
-                text(e.item_label.as_str()),
+                named(&e.item_label, removed.item(&e.item_id), l),
                 text(e.item_category.as_str()),
                 text(l.t(item_type_label(e.item_type))),
                 text(l.t(stock_action_label(e.action))),
@@ -346,6 +389,7 @@ pub fn prepare_export(
     let has = |category: HistoryCategory| categories.contains(&category);
     let zone = *clock::now_local().offset();
     let l = Labels(labels);
+    let removed = removed_service::current(app);
     let mut workbook = Workbook::new();
     let mut summary = HistorySummary {
         connections: None,
@@ -361,7 +405,7 @@ pub fn prepare_export(
             &mut workbook,
             "Historique des connexions",
             &CONNECTION_HEADERS,
-            &connection_rows(&entries, &zone, &l),
+            &connection_rows(&entries, &zone, &l, &removed),
             &l,
         )
         .map_err(failed)?;
@@ -387,7 +431,7 @@ pub fn prepare_export(
             &mut workbook,
             "Historique des prix",
             &PRICE_HISTORY_HEADERS,
-            &price_history_rows(&history, &zone, &l),
+            &price_history_rows(&history, &zone, &l, &removed),
             &l,
         )
         .map_err(failed)?;
@@ -395,7 +439,7 @@ pub fn prepare_export(
             &mut workbook,
             "Journal des prix",
             &PRICE_LOG_HEADERS,
-            &price_log_rows(&log, &zone, &l),
+            &price_log_rows(&log, &zone, &l, &removed),
             &l,
         )
         .map_err(failed)?;
@@ -407,7 +451,7 @@ pub fn prepare_export(
             &mut workbook,
             "Historique du stock",
             &STOCK_HEADERS,
-            &stock_rows(&history, &zone, &l),
+            &stock_rows(&history, &zone, &l, &removed),
             &l,
         )
         .map_err(failed)?;

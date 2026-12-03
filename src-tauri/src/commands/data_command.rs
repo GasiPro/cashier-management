@@ -1,6 +1,6 @@
 use crate::app::AppState;
 use crate::models::data_transfer::{DataCategory, HistoryCategory, ImportMode};
-use crate::services::{auth_service, data_service, history_service};
+use crate::services::{auth_service, data_service, history_service, removed_service};
 use serde::Deserialize;
 use std::collections::HashMap;
 use tauri::State;
@@ -37,6 +37,7 @@ pub enum DataCommand {
         file_password: String,
     },
     HistoryOverview,
+    RemovedLinks,
     HistoryExport {
         categories: Vec<HistoryCategory>,
         username: String,
@@ -123,6 +124,7 @@ pub async fn data(
         DataCommand::HistoryOverview => {
             Ok(serde_json::json!(history_service::overview(&app)))
         }
+        DataCommand::RemovedLinks => Ok(serde_json::json!(removed_service::current(&app))),
         DataCommand::HistoryExport {
             categories,
             username,

@@ -3,6 +3,7 @@ import { userTypeLabel } from '../../../../data/account/account.model';
 import { ConnectionEvent, Device } from '../../../../data/device/device.model';
 import { TimePipe } from '../../../../shared/pipes/time.pipe';
 import { Badge, BadgeTone } from '../../../../shared/ui/badge/badge';
+import { RemovedUserPipe } from '../../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
 import { translate } from '../../../../core/i18n/translate';
 const EVENT_BADGES: Record<ConnectionEvent, { label: string; tone: BadgeTone }> = {
@@ -16,7 +17,7 @@ type CopyKey = 'device' | 'account';
 @Component({
   selector: 'app-device-card',
   standalone: true,
-  imports: [Badge, TimePipe, TranslatePipe],
+  imports: [Badge, TimePipe, TranslatePipe, RemovedUserPipe],
   templateUrl: './device-card.html',
 })
 export class DeviceCard implements OnDestroy {

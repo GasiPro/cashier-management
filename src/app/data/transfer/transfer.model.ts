@@ -64,9 +64,14 @@ export interface ExportPrepared {
 export interface ImportPicked {
   path: string;
 }
+export interface RemovedSummary {
+  accounts: number;
+  items: number;
+}
 export interface ImportApplied {
   summary: DataSummary;
   restart_required: boolean;
+  removed: RemovedSummary;
 }
 export type HistoryCategory = 'connections' | 'accounts' | 'prices' | 'stock';
 export interface HistorySummary {

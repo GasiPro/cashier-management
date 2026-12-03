@@ -160,6 +160,7 @@ pub struct ImportPicked {
 pub struct ImportApplied {
     pub summary: DataSummary,
     pub restart_required: bool,
+    pub removed: RemovedSummary,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -181,4 +182,36 @@ pub struct HistorySummary {
 pub struct HistoryExportPrepared {
     pub summary: HistorySummary,
     pub data: Vec<u8>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemovedUser {
+    pub id: String,
+    pub username: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemovedItem {
+    pub id: String,
+    pub label: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RemovedLinks {
+    pub users: Vec<RemovedUser>,
+    pub items: Vec<RemovedItem>,
+}
+impl RemovedLinks {
+    pub fn user(&self, username: &str, id: &str) -> bool {
+        self.users.iter().any(|u| {
+            (!id.is_empty() && u.id == id)
+                || (!username.is_empty() && u.username.eq_ignore_ascii_case(username))
+        })
+    }
+    pub fn item(&self, id: &str) -> bool {
+        !id.is_empty() && self.items.iter().any(|i| i.id == id)
+    }
+}
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+pub struct RemovedSummary {
+    pub accounts: usize,
+    pub items: usize,
 }

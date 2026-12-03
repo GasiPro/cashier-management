@@ -100,7 +100,7 @@
                     [attr.aria-label]="('Voir le détail de la commande {groupId}' | t: { groupId: (order.groupId) })">
                   <td class="px-3 sm:px-4 py-3 font-mono font-semibold text-gray-700 whitespace-nowrap">{{ order.groupId }}</td>
                   <td class="px-3 sm:px-4 py-3 text-gray-600 max-w-[140px] xs:max-w-xs md:max-w-md truncate">{{ order.summary }}</td>
-                  <td class="px-3 sm:px-4 py-3 text-gray-500 hidden sm:table-cell whitespace-nowrap">{{ order.counterUsername }}</td>
+                  <td class="px-3 sm:px-4 py-3 text-gray-500 hidden sm:table-cell whitespace-nowrap">{{ order.counterUsername | removedUser }}</td>
                   <td class="px-3 sm:px-4 py-3 text-right font-semibold text-[#1A1A1A] tabular-nums whitespace-nowrap">{{ order.totalAmount | money }}</td>
                   <td class="px-3 sm:px-4 py-3 text-right text-gray-400 hidden sm:table-cell whitespace-nowrap">{{ order.paidLabel }}</td>
                 </tr>

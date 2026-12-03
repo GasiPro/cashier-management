@@ -14,7 +14,7 @@ use crate::models::connection::{next_blacklist_id, BlacklistEntry, BlacklistType
 use crate::models::data_transfer::{
     ApplicationData, ApplicationSummary, BusinessData, BusinessSummary, DataCategory, DataSummary,
     DeviceBlueprint, ExportPackage, ExportPrepared, ImportApplied, ImportMode, ImportPicked,
-    ImportWarning, PricingData, SourceBlueprint, SourceSummary, StockBackup, UserBlueprint, UsersData,
+    ImportWarning, PricingData, RemovedSummary, SourceBlueprint, SourceSummary, StockBackup, UserBlueprint, UsersData,
     UsersSummary, EXPORT_FORMAT, EXPORT_VERSION,
 };
 use crate::models::order::{Order, OrderStatus};
@@ -25,7 +25,7 @@ use crate::repositories::{
     account_repository, connection_repository, pricing_repository, report_repository,
     setting_repository, stock_repository,
 };
-use crate::services::{auth_service, setting_service};
+use crate::services::{auth_service, removed_service, setting_service};
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use argon2::Argon2;
@@ -548,9 +548,14 @@ fn apply_package(
     app: &AppHandle,
     package: &ExportPackage,
     mode: ImportMode,
-) -> Result<bool, String> {
+) -> Result<(bool, RemovedSummary), String> {
     let previous_mode = setting_service::load_mode(app);
     let merge = mode == ImportMode::Merge;
+    let removed = if merge {
+        RemovedSummary::default()
+    } else {
+        removed_service::forget_replaced(app, package)?
+    };
     if let Some(users) = &package.users {
         if merge {
             merge_users(app, users)?;
@@ -572,7 +577,7 @@ fn apply_package(
             apply_business(app, business)?;
         }
     }
-    Ok(match (previous_mode, setting_service::load_mode(app)) {
+    let restart_required = match (previous_mode, setting_service::load_mode(app)) {
         (Some(AppMode::Caisse), Some(AppMode::Caisse)) => {
             runtime::reload_state(app);
             false
@@ -583,7 +588,8 @@ fn apply_package(
         }
         (Some(AppMode::Caisse), _) => true,
         _ => false,
-    })
+    };
+    Ok((restart_required, removed))
 }
 async fn pick_file(app: &AppHandle) -> Result<Option<String>, String> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -756,11 +762,12 @@ pub fn apply_import(
     mode: ImportMode,
 ) -> Result<ImportApplied, String> {
     let package = read_package(path.clone(), file_password)?;
-    let restart_required = apply_package(app, &package, mode)?;
+    let (restart_required, removed) = apply_package(app, &package, mode)?;
     finish_import(app, &package, &path);
     Ok(ImportApplied {
         summary: summarize(&package),
         restart_required,
+        removed,
     })
 }
 pub fn inspect_restore(path: String, file_password: &str) -> Result<DataSummary, String> {
@@ -782,10 +789,11 @@ pub(crate) fn restore_import(
     let package = read_package(path.clone(), file_password)?;
     let users = ensure_restorable(&package)?;
     auth_service::verify_backup_admin(&users.accounts, auth_attempts, username, password)?;
-    let restart_required = apply_package(app, &package, ImportMode::Replace)?;
+    let (restart_required, removed) = apply_package(app, &package, ImportMode::Replace)?;
     finish_import(app, &package, &path);
     Ok(ImportApplied {
         summary: summarize(&package),
         restart_required,
+        removed,
     })
 }

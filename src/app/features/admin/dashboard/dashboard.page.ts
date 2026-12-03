@@ -6,6 +6,7 @@ import { buildGroups, formatGroupId, getGroupItemsSummary } from '../../../data/
 import { currentDayIso, dayOfIso, localeTime } from '../../../core/display/datetime-settings';
 import { formatIsoDate, parseIsoDate } from '../../../shared/utils/date';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
+import { RemovedUserPipe } from '../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { translate } from '../../../core/i18n/translate';
 interface SalesComparisonPoint {
@@ -33,7 +34,7 @@ const DONUT_CIRCUMFERENCE = 2 * Math.PI * 15.9155;
 @Component({
   selector: 'app-admin-dashboard',
   standalone: true,
-  imports: [CommonModule, MoneyPipe, TranslatePipe],
+  imports: [CommonModule, MoneyPipe, TranslatePipe, RemovedUserPipe],
   templateUrl: './dashboard.page.html',
 })
 export class DashboardPage {
