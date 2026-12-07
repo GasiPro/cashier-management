@@ -1,6 +1,7 @@
 use crate::config::clock;
 use crate::config::default::{DEFAULT_NEXT_GROUP_ID, DEFAULT_NEXT_ORDER_ID};
 use crate::app::AppState;
+use crate::domain::order::next_after_past;
 use crate::domain::pricing::{
     check_price_change, find_item_by_service_type, price_kind, push_history_entry,
 };
@@ -29,6 +30,7 @@ struct OrderState {
     orders: Vec<Order>,
     next_id: i64,
     next_group_id: i64,
+    rebase: bool,
 }
 impl Default for OrderService {
     fn default() -> Self {
@@ -42,6 +44,7 @@ impl OrderService {
                 orders: Vec::new(),
                 next_id: DEFAULT_NEXT_ORDER_ID,
                 next_group_id: DEFAULT_NEXT_GROUP_ID,
+                rebase: false,
             }),
             app_handle: Mutex::new(None),
         }
@@ -56,6 +59,7 @@ impl OrderService {
             orders,
             next_id,
             next_group_id,
+            rebase: true,
         };
         *self.app_handle.lock().unwrap() = Some(app.clone());
     }
@@ -81,7 +85,13 @@ impl OrderService {
         let now = clock::now_utc().timestamp();
         let mut created_group_id = 0;
         let mut adjustments: Vec<PriceAdjustment> = Vec::new();
+        let past = self.rebase_target();
         self.modify(|state| {
+            if let Some((next_id, next_group_id)) = past {
+                state.next_id = state.next_id.max(next_id);
+                state.next_group_id = state.next_group_id.max(next_group_id);
+                state.rebase = false;
+            }
             let group_id = match target_group_id {
                 Some(id) => {
                     let is_pending_own_group = state.orders.iter().any(|o| {
@@ -239,6 +249,17 @@ impl OrderService {
         self.remove_pending(GROUP_NOT_FOUND, |o| {
             o.group_id == group_id && is_owned_by(o, owner)
         })
+    }
+    fn rebase_target(&self) -> Option<(i64, i64)> {
+        if !self.state.lock().unwrap().rebase {
+            return None;
+        }
+        let app = self.app_handle.lock().unwrap().clone()?;
+        let (mut line, mut group) = removed_service::highest_order_ids(&app);
+        let state = self.state.lock().unwrap();
+        line = line.max(state.orders.iter().map(|o| o.id).max().unwrap_or(0));
+        group = group.max(state.orders.iter().map(|o| o.group_id).max().unwrap_or(0));
+        Some((next_after_past(line), next_after_past(group)))
     }
     fn catalog(&self) -> Vec<ServiceItem> {
         let app_handle = self.app_handle.lock().unwrap().clone();

@@ -4,7 +4,9 @@ use crate::models::data_transfer::{
 };
 use crate::models::order::Order;
 use crate::repositories::order_repository::OrderApi;
-use crate::repositories::{account_repository, pricing_repository, removed_repository};
+use crate::repositories::{
+    account_repository, pricing_repository, removed_repository, stock_repository,
+};
 use std::collections::HashSet;
 use tauri::AppHandle;
 use uuid::Uuid;
@@ -61,6 +63,29 @@ pub fn current(app: &AppHandle) -> RemovedLinks {
         }
     }
     links
+}
+pub fn highest_order_ids(app: &AppHandle) -> (i64, i64) {
+    let links = removed_repository::load(app);
+    let line = links
+        .orders
+        .iter()
+        .map(|o| o.id)
+        .chain(pricing_repository::load_history(app).iter().map(|e| e.order_id))
+        .max()
+        .unwrap_or(0);
+    let group = links
+        .orders
+        .iter()
+        .filter_map(|o| o.group_id)
+        .chain(
+            stock_repository::load(app)
+                .history
+                .iter()
+                .filter_map(|e| e.order_group_id),
+        )
+        .max()
+        .unwrap_or(0);
+    (line, group)
 }
 pub fn forget_user(app: &AppHandle, account: &StoredAccount) -> Result<(), String> {
     let mut links = removed_repository::load(app);
