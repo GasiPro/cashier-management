@@ -144,6 +144,7 @@ export class SetupPage implements OnInit, OnDestroy {
   readonly filePassword = signal('');
   readonly showFilePassword = signal(false);
   readonly summary = signal<SummaryGroup[]>([]);
+  readonly missingSections = signal<string[]>([]);
   readonly restoreUsername = signal('');
   readonly restorePassword = signal('');
   readonly showRestorePassword = signal(false);
@@ -170,6 +171,8 @@ export class SetupPage implements OnInit, OnDestroy {
         return this.importPath() !== '';
       case 'filePassword':
         return this.filePassword().length > 0;
+      case 'summary':
+        return this.missingSections().length === 0;
       case 'login':
         return this.restoreUsername().trim() !== '' && this.restorePassword() !== '';
       default:
@@ -343,6 +346,7 @@ export class SetupPage implements OnInit, OnDestroy {
       return;
     }
     this.summary.set(this.summaryOf(backup));
+    this.missingSections.set(this.missingOf(backup));
     this.go('summary');
   }
   private async submitRestore(): Promise<void> {
@@ -469,11 +473,23 @@ export class SetupPage implements OnInit, OnDestroy {
     }
     return groups;
   }
+  /** A backup can be restored only when it holds the users, the application setup and the business data. */
+  private missingOf(backup: DataSummary): string[] {
+    const { users, application, business } = backup;
+    const missing: string[] = [];
+    if (!users) missing.push(translate('Données utilisateurs'));
+    if (!application?.activated || !application.has_product_key || !application.mode || !application.organization) {
+      missing.push(translate('Données de l\'application'));
+    }
+    if (!business) missing.push(translate('Données commerciales'));
+    return missing;
+  }
   private resetRestore(): void {
     this.importPath.set('');
     this.filePassword.set('');
     this.showFilePassword.set(false);
     this.summary.set([]);
+    this.missingSections.set([]);
     this.restoreUsername.set('');
     this.restorePassword.set('');
     this.showRestorePassword.set(false);

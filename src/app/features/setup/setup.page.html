@@ -347,6 +347,15 @@
           <p class="text-sm text-gray-500">{{ 'Voici le contenu de la sauvegarde.' | t }}</p>
         </div>
         <div class="space-y-3">
+          @if (missingSections().length > 0) {
+          <div class="border border-amber-300 bg-amber-50 rounded-lg px-4 py-3" role="alert">
+            <p class="text-sm font-semibold text-amber-800">{{ 'Sauvegarde incomplète' | t }}</p>
+            <p class="text-sm text-amber-700 mt-0.5">
+              {{ 'Seule une sauvegarde complète peut être restaurée lors de l\'installation. Il manque : {sections}.' | t: { sections: missingSections().join(', ') } }}
+            </p>
+            <p class="text-sm text-amber-700 mt-0.5">{{ 'Retournez en arrière pour choisir un autre fichier.' | t }}</p>
+          </div>
+          }
           @for (group of summary(); track group.title) {
           <div class="border border-gray-200 bg-white rounded-lg px-4 py-3">
             <p class="text-xs text-gray-400 font-medium uppercase tracking-wide mb-1.5">{{ group.title | t }}</p>

@@ -39,7 +39,7 @@ const NO_CATEGORY: &str = "Aucune catégorie sélectionnée.";
 const NEWER_VERSION: &str = "Ce fichier a été créé par une version plus récente de l'application.";
 const EMPTY_FILE: &str = "Le fichier ne contient aucune donnée à importer.";
 const NO_ACTIVE_ADMIN: &str = "Le fichier ne contient aucun administrateur actif.";
-const NOT_RESTORABLE: &str = "Cette sauvegarde est incomplète : elle doit contenir les utilisateurs et les paramètres de l'application.";
+const NOT_RESTORABLE: &str = "Cette sauvegarde est incomplète : seule une sauvegarde complète peut être restaurée lors de l'installation.";
 const ALREADY_INSTALLED: &str = "L'installation est déjà terminée.";
 const ENCRYPT_FAILED: &str = "Échec du chiffrement.";
 const BAD_FILE_PASSWORD: &str = "Mot de passe du fichier incorrect ou fichier corrompu.";
@@ -731,7 +731,9 @@ fn read_package(path: String, file_password: &str) -> Result<ExportPackage, Stri
     parse_package(&open(&load_binary_file(path)?, file_password)?)
 }
 fn ensure_restorable(package: &ExportPackage) -> Result<&UsersData, String> {
-    let (Some(users), Some(application)) = (&package.users, &package.application) else {
+    let (Some(users), Some(application), Some(_)) =
+        (&package.users, &package.application, &package.business)
+    else {
         return Err(NOT_RESTORABLE.to_string());
     };
     let settings = &application.settings;
@@ -772,7 +774,6 @@ pub fn apply_import(
 }
 pub fn inspect_restore(path: String, file_password: &str) -> Result<DataSummary, String> {
     let package = read_package(path, file_password)?;
-    ensure_restorable(&package)?;
     Ok(summarize(&package))
 }
 pub(crate) fn restore_import(
