@@ -1,4 +1,4 @@
-import { currentDayIso, dayOfIso, localeDate } from '../../core/display/datetime-settings';
+import { currentDayIso, dayOfIso, localeDate, localeDateTime } from '../../core/display/datetime-settings';
 import { translate } from '../../core/i18n/translate';
 export function formatIsoDate(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -19,4 +19,20 @@ export function formatRelativeDay(iso: string): string {
   if (diffDays === 0) return translate('aujourd\'hui');
   if (diffDays === 1) return translate('Hier').toLowerCase();
   return localeDate(date);
+}
+export function formatDateTimeDay(
+  iso: string,
+  options: Intl.DateTimeFormatOptions = {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  },
+): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const dateTime = localeDateTime(date, options);
+  const day = formatRelativeDay(iso);
+  return day === localeDate(date) ? dateTime : `${day} · ${dateTime}`;
 }

@@ -1,5 +1,6 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { clockNow, localeDate, localeDateTime } from '../../../core/display/datetime-settings';
+import { clockNow, localeDate } from '../../../core/display/datetime-settings';
+import { formatDateTimeDay } from '../../../shared/utils/date';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { errorMessage } from '../../../core/error/error-messages';
@@ -244,9 +245,7 @@ export class PricingPage implements OnInit, OnDestroy {
     return value.toLocaleString(activeLocale());
   }
   formatAt(iso: string): string {
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return iso;
-    return localeDateTime(date, {
+    return formatDateTimeDay(iso, {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',

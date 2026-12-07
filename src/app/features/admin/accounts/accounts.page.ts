@@ -1,5 +1,6 @@
 import { Component, ElementRef, OnInit, signal, computed, ViewChild } from '@angular/core';
 import { localeDate } from '../../../core/display/datetime-settings';
+import { formatDateTimeDay } from '../../../shared/utils/date';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -149,6 +150,9 @@ export class AccountsPage implements OnInit {
       hour: '2-digit',
       minute: '2-digit',
     });
+  }
+  formatHistoryDate(isoDate: string): string {
+    return formatDateTimeDay(isoDate);
   }
   accountStatusMessage = signal('');
   accountStatusIsError = signal(false);

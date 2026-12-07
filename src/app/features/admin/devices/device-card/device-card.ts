@@ -1,7 +1,7 @@
 import { Component, OnDestroy, computed, input, signal } from '@angular/core';
 import { userTypeLabel } from '../../../../data/account/account.model';
 import { ConnectionEvent, Device } from '../../../../data/device/device.model';
-import { TimePipe } from '../../../../shared/pipes/time.pipe';
+import { DateTimeDayPipe } from '../../../../shared/pipes/date-time-day.pipe';
 import { Badge, BadgeTone } from '../../../../shared/ui/badge/badge';
 import { RemovedUserPipe } from '../../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
@@ -17,7 +17,7 @@ type CopyKey = 'device' | 'account';
 @Component({
   selector: 'app-device-card',
   standalone: true,
-  imports: [Badge, TimePipe, TranslatePipe, RemovedUserPipe],
+  imports: [Badge, DateTimeDayPipe, TranslatePipe, RemovedUserPipe],
   templateUrl: './device-card.html',
 })
 export class DeviceCard implements OnDestroy {

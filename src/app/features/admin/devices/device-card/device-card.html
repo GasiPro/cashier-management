@@ -28,14 +28,14 @@
       @if (at()) {
       <div class="flex items-baseline gap-1.5">
         <dt class="text-gray-400">{{ atLabel() }}</dt>
-        <dd class="font-medium text-gray-600">{{ at() | time }}</dd>
+        <dd class="font-medium text-gray-600">{{ at() | dateTimeDay }}</dd>
       </div>
       }
       @if (disconnectedAt()) {
       <div class="flex items-baseline gap-1.5">
         <dt class="text-gray-400">{{ 'Déconnexion' | t }}</dt>
         <dd class="font-medium text-gray-600">
-          {{ disconnectedAt() | time }}
+          {{ disconnectedAt() | dateTimeDay }}
           @if (autoDisconnected()) {
           <span class="ml-1 italic font-normal text-gray-400"
             [attr.title]="'La connexion se coupe automatiquement après 12 heures.' | t">{{ 'Déconnecté automatiquement' | t }}</span>

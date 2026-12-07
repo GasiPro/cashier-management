@@ -1,5 +1,5 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { localeDateTime } from '../../../core/display/datetime-settings';
+import { formatDateTimeDay } from '../../../shared/utils/date';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { errorMessage } from '../../../core/error/error-messages';
@@ -159,9 +159,7 @@ export class StocksPage implements OnInit, OnDestroy {
     return item.type === 'service' ? translate('Limite : {quantity}', { quantity: item.quantity }) : String(item.quantity);
   }
   formatAt(iso: string): string {
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return iso;
-    return localeDateTime(date, {
+    return formatDateTimeDay(iso, {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
