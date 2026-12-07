@@ -10,7 +10,7 @@ use crate::models::order::{CartItem, Order, OrderStatus};
 use crate::models::pricing::{PriceAdjustment, PriceAdjustmentKind, ServiceItem};
 use crate::repositories::order_repository::OrderApi;
 use crate::repositories::{account_repository, pricing_repository};
-use crate::services::{pricing_service, stock_service};
+use crate::services::{pricing_service, removed_service, stock_service};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 const ORDER_NOT_FOUND: &str = "Commande introuvable ou déjà traitée.";
@@ -350,6 +350,7 @@ impl OrderService {
         is_target: impl Fn(&Order) -> bool,
     ) -> Result<i64, String> {
         let mut removed_group_id = 0;
+        let mut removed_lines: Vec<Order> = Vec::new();
         self.modify(|state| {
             let Some(found) = state
                 .orders
@@ -359,11 +360,21 @@ impl OrderService {
                 return Err(not_found.to_string());
             };
             removed_group_id = found.group_id;
+            removed_lines = state
+                .orders
+                .iter()
+                .filter(|o| o.status == OrderStatus::EnAttente && is_target(o))
+                .cloned()
+                .collect();
             state
                 .orders
                 .retain(|o| !(o.status == OrderStatus::EnAttente && is_target(o)));
             Ok(())
         })?;
+        let app_handle = self.app_handle.lock().unwrap().clone();
+        if let Some(app) = app_handle {
+            let _ = removed_service::forget_orders(&app, &removed_lines);
+        }
         Ok(removed_group_id)
     }
     fn modify(

@@ -1,9 +1,13 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs/operators';
+import { translate } from '../../core/i18n/translate';
 import { getRemovedLinks } from './removed.api';
 import type { RemovedLinks } from './removed.model';
-const NONE: RemovedLinks = { users: [], items: [] };
+const NONE: RemovedLinks = { users: [], items: [], orders: [] };
+export function markRemoved(text: string): string {
+  return `${text} (${translate('supprimé')})`;
+}
 @Injectable({ providedIn: 'root' })
 export class RemovedStore {
   private readonly links = signal<RemovedLinks>(NONE);
@@ -28,5 +32,14 @@ export class RemovedStore {
   }
   isItem(id: string): boolean {
     return id !== '' && this.links().items.some((item) => item.id === id);
+  }
+  isOrder(id: number): boolean {
+    return this.links().orders.some((order) => order.id === id);
+  }
+  isOrderGroup(groupId: number): boolean {
+    return this.links().orders.some((order) => order.group_id === groupId);
+  }
+  markUser(username: string, id = ''): string {
+    return username && this.isUser(username, id) ? markRemoved(username) : username;
   }
 }

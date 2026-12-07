@@ -12,7 +12,8 @@ import * as stockApi from '../../../data/stock/stock.api';
 import type { StockAction, StockHistoryEntry, StockItem, StockItemFields } from '../../../data/stock/stock.model';
 import { Badge, BadgeTone } from '../../../shared/ui/badge/badge';
 import { PendingFab } from '../../../shared/ui/pending-fab/pending-fab';
-import { RemovedItemPipe, RemovedUserPipe } from '../../../shared/pipes/removed-name.pipe';
+import { RemovedStore, markRemoved } from '../../../data/removed/removed.store';
+import { RemovedItemPipe, RemovedOrderPipe, RemovedUserPipe } from '../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { translate } from '../../../core/i18n/translate';
 import { activeLocale } from '../../../core/i18n/locale';
@@ -32,7 +33,7 @@ const TYPE_OPTIONS: { value: PricingItemType; label: string }[] = [
 @Component({
   selector: 'app-admin-stocks',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, Badge, PendingFab, TranslatePipe, RemovedItemPipe, RemovedUserPipe],
+  imports: [FormsModule, NgTemplateOutlet, Badge, PendingFab, TranslatePipe, RemovedItemPipe, RemovedOrderPipe, RemovedUserPipe],
   templateUrl: './stocks.page.html',
 })
 export class StocksPage implements OnInit, OnDestroy {
@@ -43,6 +44,7 @@ export class StocksPage implements OnInit, OnDestroy {
   readonly formatGroupId = formatGroupId;
   private readonly username = getStoredUsername() ?? '';
   private readonly pending = inject(PendingStore);
+  private readonly removed = inject(RemovedStore);
   readonly currency = inject(CurrencyStore);
   items = signal<StockItem[]>([]);
   readonly viewItems = computed<StockItem[]>(() => this.items().map((item) => this.project(item)));
@@ -140,7 +142,11 @@ export class StocksPage implements OnInit, OnDestroy {
     this.expandedId.update((current) => (current === id ? null : id));
   }
   sourceLabel(entry: StockHistoryEntry): string {
-    return entry.order_group_id === null ? translate('Réglage manuel') : translate('Commande {formatGroupId}', { formatGroupId: formatGroupId(entry.order_group_id) });
+    if (entry.order_group_id === null) return translate('Réglage manuel');
+    const label = formatGroupId(entry.order_group_id);
+    return translate('Commande {formatGroupId}', {
+      formatGroupId: this.removed.isOrderGroup(entry.order_group_id) ? markRemoved(label) : label,
+    });
   }
   typeLabel(type: PricingItemType): string {
     return type === 'service' ? translate('Service') : translate('Produit');

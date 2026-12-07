@@ -5,7 +5,7 @@ use crate::models::account::{
     UserType,
 };
 use crate::repositories::account_repository;
-use crate::services::setting_service;
+use crate::services::{removed_service, setting_service};
 use std::sync::{Arc, Mutex as SyncMutex};
 use tauri::AppHandle;
 pub type Accounts = Arc<SyncMutex<Vec<StoredAccount>>>;
@@ -268,6 +268,7 @@ pub async fn delete_account(
             "Échec de l'enregistrement de la suppression : {err}"
         ));
     }
+    let _ = removed_service::forget_user(app, &removed);
     Ok(())
 }
 pub fn list_account_activities(accounts_store: &Accounts) -> Vec<AccountActivity> {

@@ -193,11 +193,17 @@ pub struct RemovedItem {
     pub id: String,
     pub label: String,
 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemovedOrder {
+    pub id: i64,
+    pub group_id: Option<i64>,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RemovedLinks {
     pub users: Vec<RemovedUser>,
     pub items: Vec<RemovedItem>,
+    pub orders: Vec<RemovedOrder>,
 }
 impl RemovedLinks {
     pub fn user(&self, username: &str, id: &str) -> bool {
@@ -208,6 +214,12 @@ impl RemovedLinks {
     }
     pub fn item(&self, id: &str) -> bool {
         !id.is_empty() && self.items.iter().any(|i| i.id == id)
+    }
+    pub fn order(&self, id: i64) -> bool {
+        self.orders.iter().any(|o| o.id == id)
+    }
+    pub fn order_group(&self, group_id: i64) -> bool {
+        self.orders.iter().any(|o| o.group_id == Some(group_id))
     }
 }
 #[derive(Debug, Clone, Copy, Default, Serialize)]

@@ -30,7 +30,10 @@ export interface ReportExportInput {
   defaultFileName: string;
 }
 export type ReportExportResult = 'saved' | 'cancelled' | 'dialog_failed' | 'save_failed';
-export async function exportReportXlsx(input: ReportExportInput): Promise<ReportExportResult> {
+export async function exportReportXlsx(
+  input: ReportExportInput,
+  markUser: (username: string) => string = (username) => username,
+): Promise<ReportExportResult> {
   const { orders } = input;
   const currency = (input.currency || DEFAULT_CURRENCY).replace(/[^A-Za-z]/g, '');
   const rows: (string | number)[][] = [];
@@ -74,7 +77,7 @@ export async function exportReportXlsx(input: ReportExportInput): Promise<Report
     pushRow([]);
     pushRow([translate('Comptoir'), translate('Transactions'), translate('Total ({currency})', { currency: currency })]);
     for (const counter of counters) {
-      const r = pushRow([counter.username, counter.clients, counter.total]);
+      const r = pushRow([markUser(counter.username), counter.clients, counter.total]);
       currencyCells.push({ r, c: 2 });
     }
   }
@@ -102,7 +105,8 @@ export async function exportReportXlsx(input: ReportExportInput): Promise<Report
   const formatReportTime = (iso: string): string => localeTime(iso);
   const sections = sectionsByCounterOf(orders);
   for (const section of sections) {
-    const usernameRow = pushRow([section.username]);
+    const shownUsername = markUser(section.username);
+    const usernameRow = pushRow([shownUsername]);
     usernameHeaderRows.push(usernameRow);
     const sectionOrders = orders
       .filter((o) => counterKey(o) === section.username)
@@ -117,7 +121,7 @@ export async function exportReportXlsx(input: ReportExportInput): Promise<Report
         category,
         label ?? order.service_type,
         order.group_id,
-        section.username,
+        shownUsername,
         order.original_unit_price,
         order.unit_price,
         order.quantity,
@@ -127,7 +131,7 @@ export async function exportReportXlsx(input: ReportExportInput): Promise<Report
       ]);
       currencyCells.push({ r, c: 4 }, { r, c: 5 }, { r, c: 9 });
     }
-    const subtotalRow = pushRow(['', '', '', '', '', '', '', '', translate('Total {username}', { username: section.username }), section.total]);
+    const subtotalRow = pushRow(['', '', '', '', '', '', '', '', translate('Total {username}', { username: shownUsername }), section.total]);
     currencyCells.push({ r: subtotalRow, c: 9 });
     pushRow([]);
   }

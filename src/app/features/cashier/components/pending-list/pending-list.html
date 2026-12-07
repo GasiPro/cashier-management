@@ -27,7 +27,7 @@
              focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A5F]">
       <option [value]="allCounters()" [selected]="selectedCounter() === allCounters()">{{ 'Tous les comptoirs' | t }}</option>
       @for (counter of counters(); track counter) {
-      <option [value]="counter" [selected]="selectedCounter() === counter">{{ counter }}</option>
+      <option [value]="counter" [selected]="selectedCounter() === counter">{{ counter | removedUser }}</option>
       }
     </select>
     }

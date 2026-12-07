@@ -129,7 +129,7 @@
               @if (entry.action === 'empty') {
               {{ entry.order_group_id === null
                 ? ('Rupture manuelle' | t)
-                : ('Rupture · commande {formatGroupId}' | t: { formatGroupId: (formatGroupId(entry.order_group_id)) }) }}
+                : ('Rupture · commande {formatGroupId}' | t: { formatGroupId: (formatGroupId(entry.order_group_id) | removedOrder: entry.order_group_id : true) }) }}
               } @else {
               {{ sourceLabel(entry) }}
               }

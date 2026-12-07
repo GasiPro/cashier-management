@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { OrderLine } from '../../../../data/order/order.model';
 import { ReportExportInput, exportReportXlsx } from '../../../../data/report/report-export';
 import { CurrencyStore } from '../../../../data/pricing/currency.store';
+import { RemovedStore } from '../../../../data/removed/removed.store';
 import { BilletageStore } from '../../../../data/report/billetage.store';
 import { submitReport } from '../../../../data/report/report.api';
 import {
@@ -33,6 +34,7 @@ import { translate } from '../../../../core/i18n/translate';
 })
 export class ReportPanel {
   private readonly currencyStore = inject(CurrencyStore);
+  private readonly removed = inject(RemovedStore);
   readonly verified = inject(BilletageStore).verified;
   paidOrders = input.required<OrderLine[]>();
   pendingCount = input<number>(0);
@@ -172,7 +174,7 @@ export class ReportPanel {
         ),
       };
       const sent = await this.sendToAdmin(input);
-      const result = await exportReportXlsx(input);
+      const result = await exportReportXlsx(input, (username) => this.removed.markUser(username));
       if (result === 'saved') this.notify.emit(translate('Rapport exporté avec succès !'));
       else if (result === 'dialog_failed') {
         this.notify.emit(translate('Échec de l\'export : impossible d\'ouvrir la boîte de dialogue.'));

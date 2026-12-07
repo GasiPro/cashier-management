@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { errorMessage } from '../../../core/error/error-messages';
 import { exportReportXlsx } from '../../../data/report/report-export';
@@ -11,6 +11,7 @@ import {
 } from '../../../data/report/report.calculator';
 import { listReports } from '../../../data/report/report.api';
 import { ReportRecord, formatReportId } from '../../../data/report/report.model';
+import { RemovedStore } from '../../../data/removed/removed.store';
 import { ClockDatePipe } from '../../../shared/pipes/clock-date.pipe';
 import { TimePipe } from '../../../shared/pipes/time.pipe';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
@@ -53,6 +54,7 @@ function toRow(record: ReportRecord): ReportRow {
   templateUrl: './reports.page.html',
 })
 export class ReportsPage implements OnInit, OnDestroy {
+  private readonly removed = inject(RemovedStore);
   readonly reports = signal<ReportRecord[]>([]);
   readonly loading = signal(true);
   readonly loadError = signal('');
@@ -103,7 +105,7 @@ export class ReportsPage implements OnInit, OnDestroy {
     if (this.downloadingId() !== null) return;
     this.downloadingId.set(record.id);
     try {
-      const result = await exportReportXlsx(record.payload);
+      const result = await exportReportXlsx(record.payload, (username) => this.removed.markUser(username));
       if (result === 'saved') {
         this.showNotice(translate('Rapport téléchargé.'), false);
       } else if (result === 'dialog_failed') {

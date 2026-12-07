@@ -1,6 +1,9 @@
+use crate::models::account::StoredAccount;
 use crate::models::data_transfer::{
-    ExportPackage, RemovedItem, RemovedLinks, RemovedSummary, RemovedUser,
+    ExportPackage, RemovedItem, RemovedLinks, RemovedOrder, RemovedSummary, RemovedUser,
 };
+use crate::models::order::Order;
+use crate::repositories::order_repository::OrderApi;
 use crate::repositories::{account_repository, pricing_repository, removed_repository};
 use std::collections::HashSet;
 use tauri::AppHandle;
@@ -32,11 +35,18 @@ fn snapshot(app: &AppHandle) -> RemovedLinks {
                 label: i.label,
             })
             .collect(),
+        orders: OrderApi::load_orders(app)
+            .into_iter()
+            .map(|o| RemovedOrder {
+                id: o.id,
+                group_id: Some(o.group_id),
+            })
+            .collect(),
     }
 }
 pub fn current(app: &AppHandle) -> RemovedLinks {
     let mut links = removed_repository::load(app);
-    if links.users.is_empty() && links.items.is_empty() {
+    if links.users.is_empty() && links.items.is_empty() && links.orders.is_empty() {
         return links;
     }
     let now = snapshot(app);
@@ -44,7 +54,41 @@ pub fn current(app: &AppHandle) -> RemovedLinks {
         .users
         .retain(|u| !now.users.iter().any(|a| same_user(a, u)));
     links.items.retain(|i| !now.items.iter().any(|a| a.id == i.id));
+    links.orders.retain(|o| !now.orders.iter().any(|a| a.id == o.id));
+    for removed in &mut links.orders {
+        if now.orders.iter().any(|a| a.group_id == removed.group_id) {
+            removed.group_id = None;
+        }
+    }
     links
+}
+pub fn forget_user(app: &AppHandle, account: &StoredAccount) -> Result<(), String> {
+    let mut links = removed_repository::load(app);
+    let gone = RemovedUser {
+        id: account.id.clone(),
+        username: account.username.clone(),
+    };
+    if links.users.iter().any(|k| same_user(k, &gone)) {
+        return Ok(());
+    }
+    links.users.push(gone);
+    removed_repository::save(app, &links)
+}
+pub fn forget_orders(app: &AppHandle, orders: &[Order]) -> Result<(), String> {
+    let mut links = removed_repository::load(app);
+    let before = links.orders.len();
+    for order in orders {
+        if !links.orders.iter().any(|k| k.id == order.id) {
+            links.orders.push(RemovedOrder {
+                id: order.id,
+                group_id: Some(order.group_id),
+            });
+        }
+    }
+    if links.orders.len() == before {
+        return Ok(());
+    }
+    removed_repository::save(app, &links)
 }
 pub fn forget_replaced(
     app: &AppHandle,
@@ -53,6 +97,7 @@ pub fn forget_replaced(
     let local = snapshot(app);
     let mut links = removed_repository::load(app);
     let mut summary = RemovedSummary::default();
+    let mut orders_added = 0;
     if let Some(users) = &package.users {
         let kept: Vec<RemovedUser> = users
             .accounts
@@ -86,8 +131,15 @@ pub fn forget_replaced(
                 links.items.push(gone);
             }
         }
+        let kept: HashSet<i64> = business.orders.iter().map(|o| o.id).collect();
+        for gone in local.orders.into_iter().filter(|o| !kept.contains(&o.id)) {
+            if !links.orders.iter().any(|k| k.id == gone.id) {
+                orders_added += 1;
+                links.orders.push(gone);
+            }
+        }
     }
-    if summary.accounts + summary.items > 0 {
+    if summary.accounts + summary.items + orders_added > 0 {
         removed_repository::save(app, &links)?;
     }
     Ok(summary)

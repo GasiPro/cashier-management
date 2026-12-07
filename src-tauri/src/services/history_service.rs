@@ -111,6 +111,13 @@ fn named(value: &str, removed: bool, l: &Labels) -> Cell {
 fn number(value: i64) -> Cell {
     Cell::Number(value as f64)
 }
+fn linked_number(value: i64, removed: bool, l: &Labels) -> Cell {
+    if removed {
+        Cell::Text(format!("{value} ({})", l.t(REMOVED)))
+    } else {
+        number(value)
+    }
+}
 fn optional_number(value: Option<i64>) -> Cell {
     value.map_or_else(|| Cell::Text(String::new()), number)
 }
@@ -244,7 +251,7 @@ fn price_history_rows(
                     l,
                 ),
                 text(e.counter_id.as_str()),
-                number(e.order_id),
+                linked_number(e.order_id, removed.order(e.order_id), l),
                 text(e.item_id.as_str()),
                 named(&e.service_type, removed.item(&e.item_id), l),
                 text(l.t(adjustment_label(e.kind))),
@@ -315,7 +322,10 @@ fn stock_rows(
                 text(l.t(stock_action_label(e.action))),
                 text(e.before.as_str()),
                 text(e.after.as_str()),
-                optional_number(e.order_group_id),
+                e.order_group_id.map_or_else(
+                    || Cell::Text(String::new()),
+                    |group_id| linked_number(group_id, removed.order_group(group_id), l),
+                ),
             ]
         })
         .collect()
