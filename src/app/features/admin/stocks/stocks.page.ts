@@ -59,7 +59,6 @@ export class StocksPage implements OnInit, OnDestroy {
   editQuantity = signal<number | null>(null);
   editError = signal('');
   showCreate = signal(false);
-  creating = signal(false);
   createError = signal('');
   newType = signal<PricingItemType>('product');
   newLabel = signal('');
@@ -118,13 +117,6 @@ export class StocksPage implements OnInit, OnDestroy {
       if (!silent) this.loadError.set(errorMessage(e, translate('Impossible de charger les stocks.')));
     } finally {
       if (!silent) this.loading.set(false);
-    }
-  }
-  private async refreshHistory(): Promise<void> {
-    try {
-      this.history.set(await stockApi.getStockHistory());
-    } catch (e) {
-      console.error('failed to refresh stock history', e);
     }
   }
   private setStatus(message: string, isError: boolean): void {
@@ -285,12 +277,10 @@ export class StocksPage implements OnInit, OnDestroy {
     setTimeout(() => document.getElementById('new-item-label')?.focus());
   }
   closeCreate(): void {
-    if (this.creating()) return;
     this.showCreate.set(false);
     document.getElementById('stock-add-btn')?.focus();
   }
-  async createItem(): Promise<void> {
-    if (this.creating()) return;
+  createItem(): void {
     const fields: StockItemFields = {
       type: this.newType(),
       category: this.newCategory().trim(),
@@ -300,27 +290,25 @@ export class StocksPage implements OnInit, OnDestroy {
     const quantity = this.newQuantity();
     const invalid =
       this.fieldsError(fields.label, fields.category) ||
-      this.numberError(price, translate('Le prix')) ||
+      (price === null ? translate('Le prix est obligatoire.') : this.numberError(price, translate('Le prix'))) ||
       this.numberError(quantity, fields.type === 'service' ? translate('La limite') : translate('La quantité'));
     if (invalid) {
       this.createError.set(invalid);
       return;
     }
+    this.pending.stage({
+      key: `stock:new-${crypto.randomUUID()}:create`,
+      payload: fields,
+      counter: [translate('« {label} » a été ajouté.', { label: fields.label })],
+      cashier: [],
+      apply: async () => {
+        await stockApi.createStockItem(fields, price, quantity, this.username);
+      },
+    });
     this.createError.set('');
-    this.creating.set(true);
-    try {
-      const created = await stockApi.createStockItem(fields, price, quantity, this.username);
-      this.items.update((list) => [...list, created]);
-      this.showCreate.set(false);
-      this.setTab(created.type);
-      this.setStatus(translate('« {label} » a été ajouté.', { label: created.label }), false);
-      if (quantity !== null) await this.refreshHistory();
-    } catch (e) {
-      console.error('create_item failed', e);
-      this.createError.set(errorMessage(e, translate('Échec de l\'ajout de l\'article. Réessayez.')));
-    } finally {
-      this.creating.set(false);
-    }
+    this.setStatus('', false);
+    this.showCreate.set(false);
+    document.getElementById('stock-add-btn')?.focus();
   }
   startItemEdit(item: StockItem): void {
     this.editingId.set(null);
