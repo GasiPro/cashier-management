@@ -9,10 +9,9 @@ import { clockNow, currentDayIso, dayOfIso, localeTime } from '../../core/displa
 import { formatRelativeDay } from '../../shared/utils/date';
 import { translate } from '../../core/i18n/translate';
 export type CashierPanel = 'devices' | 'report' | 'history';
-export type PaymentMethod = 'cash' | 'mobile_money';
+export type PaymentMethod = 'cash';
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   cash: 'Espèces',
-  mobile_money: 'Mobile money',
 };
 export interface HistoriqueDayGroup {
   dayLabel: string;
