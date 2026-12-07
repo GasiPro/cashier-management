@@ -71,8 +71,6 @@ export class StocksPage implements OnInit, OnDestroy {
   newCategory = signal('');
   newPrice = signal<number | null>(null);
   newQuantity = signal<number | null>(null);
-  itemEditingId = signal<string | null>(null);
-  itemEditError = signal('');
   editLabel = signal('');
   editCategory = signal('');
   editType = signal<PricingItemType>('product');
@@ -132,7 +130,6 @@ export class StocksPage implements OnInit, OnDestroy {
   setTab(tab: StockTab): void {
     this.tab.set(tab);
     this.editingId.set(null);
-    this.itemEditingId.set(null);
     this.searchTerm.set('');
     void this.load(true);
   }
@@ -193,7 +190,6 @@ export class StocksPage implements OnInit, OnDestroy {
   }
   onApplied(): void {
     this.editingId.set(null);
-    this.itemEditingId.set(null);
     void this.load(true);
     this.setStatus(translate('Modifications appliquées.'), false);
   }
@@ -218,11 +214,13 @@ export class StocksPage implements OnInit, OnDestroy {
     });
   }
   startEdit(item: StockItem): void {
-    this.itemEditingId.set(null);
     this.editingId.set(item.id);
+    this.editLabel.set(item.label);
+    this.editCategory.set(item.category);
+    this.editType.set(item.type);
     this.editQuantity.set(item.quantity);
     this.editError.set('');
-    setTimeout(() => document.getElementById(`stock-qty-${item.id}`)?.focus());
+    setTimeout(() => document.getElementById(`item-edit-label-${item.id}`)?.focus());
   }
   cancelEdit(): void {
     const id = this.editingId();
@@ -235,33 +233,6 @@ export class StocksPage implements OnInit, OnDestroy {
     if (quantity === null) return translate('{label} : {state}', { label: item.label, state: service ? translate('sans limite') : translate('stock non suivi') });
     if (quantity === 0) return translate('{label} : rupture de stock', { label: item.label });
     return translate('{label} : {kind} {quantity}', { label: item.label, kind: service ? translate('limite') : translate('stock'), quantity: quantity });
-  }
-  saveQuantity(item: StockItem): void {
-    const real = this.items().find((i) => i.id === item.id);
-    if (!real) return;
-    const quantity = this.editQuantity();
-    if (quantity !== null && (!Number.isInteger(quantity) || quantity < 0)) {
-      this.editError.set(translate('La quantité doit être un nombre entier positif ou nul.'));
-      return;
-    }
-    const key = `stock:${item.id}:quantity`;
-    if (quantity === real.quantity) {
-      this.pending.unstage(key);
-    } else {
-      this.pending.stage({
-        key,
-        payload: quantity,
-        counter: [this.quantityLine(item, quantity)],
-        cashier: [],
-        apply: async () => {
-          await stockApi.setStockQuantity(item.id, quantity, this.username);
-        },
-      });
-    }
-    this.editError.set('');
-    this.setStatus('', false);
-    this.editingId.set(null);
-    document.getElementById(`stock-edit-btn-${item.id}`)?.focus();
   }
   private fieldsError(label: string, category: string): string {
     if (!label) return translate('Le nom de l\'article est obligatoire.');
@@ -400,22 +371,6 @@ export class StocksPage implements OnInit, OnDestroy {
     this.showCreate.set(false);
     document.getElementById('stock-add-btn')?.focus();
   }
-  startItemEdit(item: StockItem): void {
-    this.editingId.set(null);
-    this.editError.set('');
-    this.itemEditingId.set(item.id);
-    this.editLabel.set(item.label);
-    this.editCategory.set(item.category);
-    this.editType.set(item.type);
-    this.itemEditError.set('');
-    setTimeout(() => document.getElementById(`item-edit-label-${item.id}`)?.focus());
-  }
-  cancelItemEdit(): void {
-    const id = this.itemEditingId();
-    this.itemEditingId.set(null);
-    this.itemEditError.set('');
-    if (id) document.getElementById(`item-edit-btn-${id}`)?.focus();
-  }
   private itemLines(real: StockItem, fields: StockItemFields): string[] {
     const lines: string[] = [];
     if (fields.label !== real.label) lines.push(translate('« {label} » renommé « {label2} »', { label: real.label, label2: fields.label }));
@@ -425,7 +380,7 @@ export class StocksPage implements OnInit, OnDestroy {
     }
     return lines;
   }
-  saveItem(item: StockItem): void {
+  saveEdit(item: StockItem): void {
     const real = this.items().find((i) => i.id === item.id);
     if (!real) return;
     const fields: StockItemFields = {
@@ -433,18 +388,23 @@ export class StocksPage implements OnInit, OnDestroy {
       category: this.editCategory().trim(),
       label: this.editLabel().trim(),
     };
-    const invalid = this.fieldsError(fields.label, fields.category);
+    const quantity = this.editQuantity();
+    const invalid =
+      this.fieldsError(fields.label, fields.category) ||
+      (quantity !== null && (!Number.isInteger(quantity) || quantity < 0)
+        ? translate('La quantité doit être un nombre entier positif ou nul.')
+        : '');
     if (invalid) {
-      this.itemEditError.set(invalid);
+      this.editError.set(invalid);
       return;
     }
-    const key = `stock:${item.id}:item`;
+    const itemKey = `stock:${item.id}:item`;
     const lines = this.itemLines(real, fields);
     if (lines.length === 0) {
-      this.pending.unstage(key);
+      this.pending.unstage(itemKey);
     } else {
       this.pending.stage({
-        key,
+        key: itemKey,
         payload: fields,
         counter: lines,
         cashier: [],
@@ -453,10 +413,24 @@ export class StocksPage implements OnInit, OnDestroy {
         },
       });
     }
-    this.itemEditError.set('');
+    const quantityKey = `stock:${item.id}:quantity`;
+    if (quantity === real.quantity) {
+      this.pending.unstage(quantityKey);
+    } else {
+      this.pending.stage({
+        key: quantityKey,
+        payload: quantity,
+        counter: [this.quantityLine({ ...item, ...fields }, quantity)],
+        cashier: [],
+        apply: async () => {
+          await stockApi.setStockQuantity(item.id, quantity, this.username);
+        },
+      });
+    }
+    this.editError.set('');
     this.setStatus('', false);
-    this.itemEditingId.set(null);
+    this.editingId.set(null);
     if (fields.type !== item.type) this.setTab(fields.type);
-    document.getElementById(`item-edit-btn-${item.id}`)?.focus();
+    document.getElementById(`stock-edit-btn-${item.id}`)?.focus();
   }
 }
