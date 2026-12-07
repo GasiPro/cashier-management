@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, input } from '@angular/core';
+import { Component, EventEmitter, Input, Output, computed, input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { OrderGroup } from '../../../../data/order/order.model';
 import { formatGroupId } from '../../../../data/order/order.utils';
@@ -22,4 +22,26 @@ export class PaymentDialog {
   readonly methods: { id: PaymentMethod; label: string }[] = [
     { id: 'cash', label: PAYMENT_METHOD_LABELS.cash },
   ];
+  readonly step = signal<'method' | 'amount'>('method');
+  readonly receivedText = signal('');
+  readonly received = computed(() => Number(this.receivedText()) || 0);
+  readonly change = computed(() => this.received() - this.group.totalAmount);
+  readonly canConfirm = computed(() => this.receivedText() !== '' && this.change() >= 0);
+  next(): void {
+    this.receivedText.set('');
+    this.step.set('amount');
+  }
+  back(): void {
+    this.receivedText.set('');
+    this.step.set('method');
+  }
+  onAmountInput(event: Event): void {
+    const el = event.target as HTMLInputElement;
+    const digits = el.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    el.value = digits;
+    this.receivedText.set(digits);
+  }
+  confirm(): void {
+    if (this.canConfirm()) this.confirmed.emit();
+  }
 }
