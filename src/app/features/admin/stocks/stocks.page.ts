@@ -3,13 +3,16 @@ import { formatDateTimeDay } from '../../../shared/utils/date';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { errorMessage } from '../../../core/error/error-messages';
+import { ipcSaveDialog } from '../../../core/ipc/tauri-ipc';
 import { getStoredUsername } from '../../../core/storage/local-storage';
 import { formatGroupId } from '../../../data/order/order.utils';
 import { PendingStore } from '../../../data/pending/pending.store';
 import { CurrencyStore } from '../../../data/pricing/currency.store';
+import { getPricingMatrix } from '../../../data/pricing/pricing.api';
 import type { PricingItemType } from '../../../data/pricing/pricing.model';
 import * as stockApi from '../../../data/stock/stock.api';
 import type { StockAction, StockHistoryEntry, StockItem, StockItemFields } from '../../../data/stock/stock.model';
+import { saveExportFile } from '../../../data/transfer/transfer.api';
 import { Badge, BadgeTone } from '../../../shared/ui/badge/badge';
 import { PendingFab } from '../../../shared/ui/pending-fab/pending-fab';
 import { RemovedStore, markRemoved } from '../../../data/removed/removed.store';
@@ -18,6 +21,7 @@ import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 import { translate } from '../../../core/i18n/translate';
 import { activeLocale } from '../../../core/i18n/locale';
 type StockTab = 'product' | 'service' | 'journal';
+type CreateMode = 'choose' | 'manual';
 const ACTION_BADGES: Record<StockAction, { label: string; tone: BadgeTone }> = {
   availability: { label: 'Disponibilité', tone: 'info' },
   quantity: { label: 'Quantité', tone: 'brand' },
@@ -59,6 +63,8 @@ export class StocksPage implements OnInit, OnDestroy {
   editQuantity = signal<number | null>(null);
   editError = signal('');
   showCreate = signal(false);
+  createMode = signal<CreateMode>('choose');
+  exporting = signal(false);
   createError = signal('');
   newType = signal<PricingItemType>('product');
   newLabel = signal('');
@@ -273,11 +279,103 @@ export class StocksPage implements OnInit, OnDestroy {
     this.newPrice.set(null);
     this.newQuantity.set(null);
     this.createError.set('');
+    this.createMode.set('choose');
     this.showCreate.set(true);
+    setTimeout(() => document.getElementById('new-item-import')?.focus());
+  }
+  fillManually(): void {
+    this.createError.set('');
+    this.createMode.set('manual');
     setTimeout(() => document.getElementById('new-item-label')?.focus());
   }
   closeCreate(): void {
     this.showCreate.set(false);
+    document.getElementById('stock-add-btn')?.focus();
+  }
+  async exportStock(): Promise<void> {
+    if (this.exporting()) return;
+    this.setStatus('', false);
+    this.exporting.set(true);
+    try {
+      const path = await ipcSaveDialog({
+        defaultPath: 'stock.json',
+        filters: [{ name: translate('Fichier JSON'), extensions: ['json'] }],
+      });
+      if (!path) return;
+      const items = (await getPricingMatrix()).map(({ category, label, price, type }) => ({ category, label, price, type }));
+      await saveExportFile(path, Array.from(new TextEncoder().encode(JSON.stringify(items, null, 2))));
+      this.setStatus(translate('Exportation terminée.'), false);
+    } catch (e) {
+      console.error('stock export failed', e);
+      this.setStatus(errorMessage(e, translate('Échec de l\'exportation.')), true);
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+  private stageCreate(fields: StockItemFields, price: number | null, quantity: number | null): void {
+    this.pending.stage({
+      key: `stock:new-${crypto.randomUUID()}:create`,
+      payload: fields,
+      counter: [translate('« {label} » a été ajouté.', { label: fields.label })],
+      cashier: [],
+      apply: async () => {
+        await stockApi.createStockItem(fields, price, quantity, this.username);
+      },
+    });
+  }
+  private parseImported(raw: unknown): { fields: StockItemFields; price: number } | null {
+    if (typeof raw !== 'object' || raw === null) return null;
+    const { type, category, label, price } = raw as Record<string, unknown>;
+    if ((type !== 'service' && type !== 'product') || typeof category !== 'string' || typeof label !== 'string') return null;
+    if (typeof price !== 'number' || !Number.isInteger(price) || price < 0) return null;
+    const fields: StockItemFields = { type: type as PricingItemType, category: category.trim(), label: label.trim() };
+    if (this.fieldsError(fields.label, fields.category)) return null;
+    if (fields.label.length > MAX_LABEL_LEN || fields.category.length > MAX_CATEGORY_LEN) return null;
+    return { fields, price };
+  }
+  async importFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    let data: unknown;
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      this.createError.set(translate('Fichier JSON invalide.'));
+      return;
+    }
+    if (!Array.isArray(data) || data.length === 0) {
+      this.createError.set(translate('Le fichier doit contenir une liste d\'articles.'));
+      return;
+    }
+    const keyOf = (f: { category: string; label: string }) => `${f.category}\u0000${f.label}`.toLowerCase();
+    const staged = this.pending.changes().filter((c) => c.key.endsWith(':create')).map((c) => c.payload as StockItemFields);
+    const known = new Set([...this.viewItems(), ...staged].map(keyOf));
+    let created = 0;
+    let skipped = 0;
+    let failed = 0;
+    for (const raw of data) {
+      const entry = this.parseImported(raw);
+      if (!entry) {
+        failed++;
+        continue;
+      }
+      const key = keyOf(entry.fields);
+      if (known.has(key)) {
+        skipped++;
+        continue;
+      }
+      known.add(key);
+      this.stageCreate(entry.fields, entry.price, null);
+      created++;
+    }
+    this.createError.set('');
+    this.showCreate.set(false);
+    this.setStatus(
+      translate('Import : {created} ajouté(s), {skipped} déjà existant(s), {failed} en erreur.', { created, skipped, failed }),
+      failed > 0,
+    );
     document.getElementById('stock-add-btn')?.focus();
   }
   createItem(): void {
@@ -296,15 +394,7 @@ export class StocksPage implements OnInit, OnDestroy {
       this.createError.set(invalid);
       return;
     }
-    this.pending.stage({
-      key: `stock:new-${crypto.randomUUID()}:create`,
-      payload: fields,
-      counter: [translate('« {label} » a été ajouté.', { label: fields.label })],
-      cashier: [],
-      apply: async () => {
-        await stockApi.createStockItem(fields, price, quantity, this.username);
-      },
-    });
+    this.stageCreate(fields, price, quantity);
     this.createError.set('');
     this.setStatus('', false);
     this.showCreate.set(false);

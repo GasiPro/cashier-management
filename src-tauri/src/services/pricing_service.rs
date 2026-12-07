@@ -1,7 +1,6 @@
 use crate::app::sync::LockExt;
 use crate::config::clock;
 use crate::config::pricing_config::{MAX_CUSTOM_CURRENCIES, PRESET_CURRENCIES};
-use crate::config::pricing_matrix;
 use crate::domain::pricing::{
     consume_use, find_item_mut, generate_id, push_capped, remove_expired_rules, rule_of,
     rule_slot, validate_currency_code, validate_currency_name, validate_denominations,
@@ -26,7 +25,7 @@ pub fn load_or_bootstrap(app: &AppHandle) -> Vec<ServiceItem> {
         }
         return items;
     }
-    let items = pricing_matrix::default_items();
+    let items = Vec::new();
     let _ = pricing_repository::save(app, &items);
     items
 }

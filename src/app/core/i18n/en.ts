@@ -1227,5 +1227,12 @@ export const ENGLISH_PACK: LanguagePack = {
     "Monnaie à rendre": "Change to return",
     "Montant insuffisant": "Amount too low",
     "Annuler le paiement": "Cancel payment",
+    "Depuis un fichier": "From a file",
+    "ou": "or",
+    "Remplir": "Fill in",
+    "Exporter le stock": "Export stock",
+    "Fichier JSON invalide.": "Invalid JSON file.",
+    "Le fichier doit contenir une liste d'articles.": "The file must contain a list of items.",
+    "Import : {created} ajouté(s), {skipped} déjà existant(s), {failed} en erreur.": "Import: {created} added, {skipped} already existing, {failed} failed.",
   },
 };

@@ -9,7 +9,8 @@
          transition-all motion-reduce:transition-none motion-reduce:active:scale-100
          focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A5F]"
   [class.bottom-6]="slot() === 1"
-  [class.bottom-[84px]]="slot() === 2">
+  [class.bottom-[84px]]="slot() === 2"
+  [class.bottom-[144px]]="slot() === 3">
   @if (store.hasNew()) {
   <span class="absolute inset-0 rounded-full bg-amber-300/60 animate-ping motion-reduce:hidden" aria-hidden="true"></span>
   <span class="sr-only" role="status">{{ 'Nouvelle modification en attente' | t }}</span>

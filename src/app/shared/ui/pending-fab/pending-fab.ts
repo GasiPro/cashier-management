@@ -10,7 +10,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
 })
 export class PendingFab {
   readonly store = inject(PendingStore);
-  readonly slot = input<1 | 2>(1);
+  readonly slot = input<1 | 2 | 3>(1);
   readonly applied = output<void>();
   readonly open = signal(false);
   show(): void {
