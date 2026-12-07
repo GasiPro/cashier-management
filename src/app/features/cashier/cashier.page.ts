@@ -22,6 +22,7 @@ import { DeviceStore } from '../../data/device/device.store';
 import { markGroupPaid, rejectGroup } from '../../data/order/order.api';
 import { OrderStore } from '../../data/order/order.store';
 import { formatGroupId } from '../../data/order/order.utils';
+import { stockShortfallMessage } from '../../data/stock/stock.model';
 import { BottomBar } from '../../layouts/main-layout/bottom-bar/bottom-bar';
 import { BilletageResult } from '../../layouts/main-layout/sidebar/billetage/billetage';
 import { LeftSidebar } from '../../layouts/main-layout/sidebar/sidebar';
@@ -249,10 +250,11 @@ export class CashierPage implements OnInit, OnDestroy {
     if (this.store.busyGroupId() !== null) return;
     this.store.busyGroupId.set(groupId);
     try {
-      await markGroupPaid(groupId);
+      const shortfalls = await markGroupPaid(groupId);
       const method = translate(PAYMENT_METHOD_LABELS[this.store.paymentMethod()]);
       this.store.closePaymentDialog();
       this.store.notify(translate('Commande {formatGroupId} encaissée ({method}).', { formatGroupId: formatGroupId(groupId), method: method }));
+      for (const shortfall of shortfalls) this.store.notify(stockShortfallMessage(shortfall), 'sound');
     } catch (e) {
       console.error('group_mark_paid failed', e);
       this.store.notify(errorMessage(e, translate('Impossible d\'encaisser cette commande.')));

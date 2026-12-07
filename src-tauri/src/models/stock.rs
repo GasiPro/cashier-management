@@ -40,6 +40,12 @@ pub struct StockItemView {
     pub available: bool,
     pub quantity: Option<u32>,
 }
+#[derive(Debug, Clone, Serialize)]
+pub struct StockShortfall {
+    pub label: String,
+    pub available: u32,
+    pub requested: u32,
+}
 #[derive(Debug, Clone)]
 pub struct StockItemFields {
     pub item_type: ServiceItemType,

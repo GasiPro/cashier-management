@@ -10,6 +10,7 @@ use crate::models::account::{AccountStatus, UserType};
 use crate::models::pricing::{ServiceItem, ServiceItemType};
 use crate::models::stock::{
     NewStockItem, StockAction, StockData, StockHistoryEntry, StockItemFields, StockItemView,
+    StockShortfall,
 };
 use crate::repositories::{pricing_repository, stock_repository};
 use crate::services::account_service::Accounts;
@@ -411,7 +412,7 @@ pub fn consume_order(
     group_id: i64,
     lines: &[(String, u32)],
     handled_by: Option<&str>,
-) {
+) -> Vec<StockShortfall> {
     let actor = order_actor(accounts, handled_by);
     let items = pricing.lock_safe();
     let mut totals: Vec<(&ServiceItem, u32)> = Vec::new();
@@ -428,10 +429,18 @@ pub fn consume_order(
     let mut data = stock.lock_safe();
     let snapshot = data.clone();
     let mut changed = false;
+    let mut shortfalls = Vec::new();
     for (item, quantity) in totals {
         let Some(previous) = data.quantities.get(&item.id).copied() else {
             continue;
         };
+        if previous < quantity {
+            shortfalls.push(StockShortfall {
+                label: item.label.clone(),
+                available: previous,
+                requested: quantity,
+            });
+        }
         let remaining = previous.saturating_sub(quantity);
         if remaining == previous {
             continue;
@@ -453,6 +462,7 @@ pub fn consume_order(
             log::error!("Échec de la mise à jour du stock après commande : {err}");
         }
     }
+    shortfalls
 }
 pub fn update_item(
     app: &AppHandle,

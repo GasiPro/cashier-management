@@ -10,6 +10,7 @@ use crate::infrastructure::websocket::broadcast_to_approved;
 use crate::models::connection::ServerMessage;
 use crate::models::order::{CartItem, Order, OrderStatus};
 use crate::models::pricing::{PriceAdjustment, PriceAdjustmentKind, ServiceItem};
+use crate::models::stock::StockShortfall;
 use crate::repositories::order_repository::OrderApi;
 use crate::repositories::{account_repository, pricing_repository};
 use crate::services::{pricing_service, removed_service, stock_service};
@@ -172,7 +173,7 @@ impl OrderService {
         &self,
         group_id: i64,
         handled_by: Option<String>,
-    ) -> Result<(), String> {
+    ) -> Result<Vec<StockShortfall>, String> {
         let paid_at = clock::now_utc().to_rfc3339();
         let handled_by = clean_handler(handled_by);
         self.update_pending_group(group_id, |order| {
@@ -180,8 +181,7 @@ impl OrderService {
             order.paid_at = Some(paid_at.clone());
             order.handled_by = handled_by.clone();
         })?;
-        self.consume_stock(group_id, handled_by.as_deref());
-        Ok(())
+        Ok(self.consume_stock(group_id, handled_by.as_deref()))
     }
     pub fn reject_group(
         &self,
@@ -268,12 +268,12 @@ impl OrderService {
             .and_then(|app| pricing_repository::load(&app))
             .unwrap_or_default()
     }
-    fn consume_stock(&self, group_id: i64, handled_by: Option<&str>) {
+    fn consume_stock(&self, group_id: i64, handled_by: Option<&str>) -> Vec<StockShortfall> {
         let Some(app_handle) = self.app_handle.lock_safe().clone() else {
-            return;
+            return Vec::new();
         };
         let Some(state) = app_handle.try_state::<AppState>() else {
-            return;
+            return Vec::new();
         };
         let lines: Vec<(String, u32)> = self
             .state
@@ -291,7 +291,7 @@ impl OrderService {
             group_id,
             &lines,
             handled_by,
-        );
+        )
     }
     fn record_adjustments(&self, counter_username: &str, adjustments: Vec<PriceAdjustment>) {
         if adjustments.is_empty() {

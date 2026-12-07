@@ -6,6 +6,7 @@ import * as orderApi from '../../../data/order/order.api';
 import { OrderStore } from '../../../data/order/order.store';
 import { OrderGroup, OrderLine } from '../../../data/order/order.model';
 import { buildGroups, formatGroupId, getGroupItemsSummary } from '../../../data/order/order.utils';
+import { stockShortfallMessage } from '../../../data/stock/stock.model';
 import { localeDate, localeTime, msUntilNextDay, startOfTodayMs } from '../../../core/display/datetime-settings';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
 import { RemovedUserPipe } from '../../../shared/pipes/removed-name.pipe';
@@ -34,9 +35,10 @@ export class OrdersPage implements OnDestroy {
     this.markingPaidGroupId.set(group.groupId);
     this.setOrderStatus('', false);
     try {
-      await orderApi.markGroupPaid(group.groupId);
+      const shortfalls = await orderApi.markGroupPaid(group.groupId);
       await this.orderStore.resync();
-      this.setOrderStatus(translate('Commande {formatGroupId} encaissée.', { formatGroupId: this.formatGroupId(group.groupId) }), false);
+      const paid = translate('Commande {formatGroupId} encaissée.', { formatGroupId: this.formatGroupId(group.groupId) });
+      this.setOrderStatus([paid, ...shortfalls.map(stockShortfallMessage)].join(' '), shortfalls.length > 0);
     } catch (e) {
       console.error('group_mark_paid failed', e);
       this.setOrderStatus(errorMessage(e, translate('Échec de l\'encaissement de la commande. Réessayez.')), true);

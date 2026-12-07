@@ -1,3 +1,4 @@
+import { translate } from '../../core/i18n/translate';
 import type { PricingItemType } from '../pricing/pricing.model';
 export type StockAction = 'availability' | 'quantity' | 'empty';
 export interface StockItem {
@@ -26,4 +27,16 @@ export interface StockItemFields {
   type: PricingItemType;
   category: string;
   label: string;
+}
+export interface StockShortfall {
+  label: string;
+  available: number;
+  requested: number;
+}
+export function stockShortfallMessage(shortfall: StockShortfall): string {
+  return translate('Stock insuffisant pour « {label} » ({available} en stock, {requested} demandés). Stock ramené à 0.', {
+    label: shortfall.label,
+    available: shortfall.available,
+    requested: shortfall.requested,
+  });
 }

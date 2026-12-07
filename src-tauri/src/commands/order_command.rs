@@ -79,10 +79,10 @@ pub async fn order(
             handled_by,
         } => {
             let owner = pending_group_owner(&state, group_id);
-            orders.mark_group_as_paid(group_id, handled_by)?;
+            let shortfalls = orders.mark_group_as_paid(group_id, handled_by)?;
             broadcast_orders(&state).await;
             notify_group_owner(&state, owner, OrderChangeKind::Paid, group_id, None).await;
-            Ok(serde_json::Value::Null)
+            Ok(serde_json::json!(shortfalls))
         }
         OrderCommand::GroupReject {
             group_id,
