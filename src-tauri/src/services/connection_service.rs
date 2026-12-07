@@ -1,3 +1,4 @@
+use crate::app::sync::LockExt;
 use crate::config::clock;
 use crate::domain::connection;
 use crate::infrastructure::websocket::{
@@ -45,7 +46,7 @@ pub fn start_connection_session(
     approved: bool,
 ) {
     let now = clock::now_local().to_rfc3339();
-    let mut guard = history.lock().unwrap();
+    let mut guard = history.lock_safe();
     connection::start_session(
         &mut guard,
         ConnectionHistoryEntry {
@@ -77,7 +78,7 @@ pub fn update_connection_session(
     event: ConnectionEvent,
 ) {
     let now = clock::now_local().to_rfc3339();
-    let mut guard = history.lock().unwrap();
+    let mut guard = history.lock_safe();
     connection::update_session(&mut guard, addr, event, &now);
     persist_history(app, &guard);
 }
@@ -86,7 +87,7 @@ pub fn mark_connection_offline(
     app: Option<&AppHandle>,
     addr: &str,
 ) {
-    let mut guard = history.lock().unwrap();
+    let mut guard = history.lock_safe();
     connection::mark_offline(&mut guard, addr);
     persist_history(app, &guard);
 }
@@ -100,7 +101,7 @@ fn history_event_label(event: ConnectionEvent) -> &'static str {
     }
 }
 pub fn list_connection_history(history: &ConnectionHistory) -> Vec<ConnectionHistoryView> {
-    let mut guard = history.lock().unwrap();
+    let mut guard = history.lock_safe();
     connection::expire_sessions(&mut guard);
     guard
         .iter()
@@ -122,7 +123,7 @@ pub fn list_connection_history(history: &ConnectionHistory) -> Vec<ConnectionHis
         .collect()
 }
 pub fn list_blacklist_entries(blacklist: &Blacklist) -> Vec<BlacklistEntry> {
-    blacklist.lock().unwrap().clone()
+    blacklist.lock_safe().clone()
 }
 pub async fn approve_connection(
     app: &AppHandle,
@@ -135,7 +136,7 @@ pub async fn approve_connection(
 ) -> Result<(), String> {
     let socket_addr = resolve_peer_addr(peers, id, addr).await?;
     if is_at_connected_devices_capacity(peers, max_connected_devices).await {
-        let max = *max_connected_devices.lock().unwrap();
+        let max = *max_connected_devices.lock_safe();
         return Err(format!(
             "Limite de {max} appareil(s) connecté(s) atteinte. Déconnectez un appareil ou augmentez la limite dans Réglages."
         ));
@@ -236,7 +237,7 @@ fn block_ip(
     reason: Option<String>,
 ) -> Result<BlacklistEntry, String> {
     let ip = ip_from_addr(addr).to_string();
-    let mut guard = blacklist.lock().unwrap();
+    let mut guard = blacklist.lock_safe();
     if let Some(existing) = guard
         .iter()
         .find(|e| e.entry_type == BlacklistType::Ip && e.value == ip)
@@ -268,7 +269,7 @@ pub async fn add_blacklist_entry(
         BlacklistType::Ip => ip_from_addr(&raw_value).to_string(),
         BlacklistType::Account | BlacklistType::Device => raw_value,
     };
-    let mut guard = blacklist.lock().unwrap();
+    let mut guard = blacklist.lock_safe();
     if connection::value_exists(&guard, entry_type, &value) {
         return Err(match entry_type {
             BlacklistType::Ip => "Cette adresse est déjà sur liste noire.".to_string(),
@@ -284,7 +285,7 @@ pub async fn remove_blacklist_entry(
     id: Option<i64>,
     addr: Option<String>,
 ) -> Result<(), String> {
-    let mut guard = blacklist.lock().unwrap();
+    let mut guard = blacklist.lock_safe();
     let snapshot = guard.clone();
     let removed = match (id, addr.as_deref()) {
         (Some(id), _) => connection::remove_blacklist_entry_by_id(&mut guard, id),

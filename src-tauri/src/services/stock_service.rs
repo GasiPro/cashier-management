@@ -1,3 +1,4 @@
+use crate::app::sync::LockExt;
 use crate::config::clock;
 use crate::config::stock_config::{
     MAX_ITEM_CATEGORY_LEN, MAX_ITEM_LABEL_LEN, MAX_ITEM_PRICE, MAX_QUANTITY,
@@ -53,7 +54,7 @@ fn merge_legacy_empty_entries(history: &mut Vec<StockHistoryEntry>) -> bool {
     true
 }
 pub fn migrate_item_ids(app: &AppHandle, pricing: &PricingStore) {
-    let mut items = pricing.lock().unwrap();
+    let mut items = pricing.lock_safe();
     let new_ids: HashMap<String, String> = items
         .iter()
         .filter(|item| Uuid::parse_str(&item.id).is_err())
@@ -103,8 +104,7 @@ pub fn migrate_item_ids(app: &AppHandle, pricing: &PricingStore) {
 pub(crate) fn resolve_admin(accounts: &Accounts, username: &str) -> Result<Admin, String> {
     let username = username.trim();
     accounts
-        .lock()
-        .unwrap()
+        .lock_safe()
         .iter()
         .find(|a| {
             a.username.eq_ignore_ascii_case(username)
@@ -143,8 +143,7 @@ fn to_view(item: &ServiceItem, quantity: Option<u32>) -> StockItemView {
 fn order_actor(accounts: &Accounts, handled_by: Option<&str>) -> Admin {
     let name = handled_by.unwrap_or_default();
     accounts
-        .lock()
-        .unwrap()
+        .lock_safe()
         .iter()
         .find(|a| a.username.eq_ignore_ascii_case(name))
         .map(|a| Admin {
@@ -264,15 +263,15 @@ fn ensure_unique(
     Ok(())
 }
 pub fn list_items(pricing: &PricingStore, stock: &StockStore) -> Vec<StockItemView> {
-    let items = pricing.lock().unwrap();
-    let data = stock.lock().unwrap();
+    let items = pricing.lock_safe();
+    let data = stock.lock_safe();
     items
         .iter()
         .map(|item| to_view(item, data.quantities.get(&item.id).copied()))
         .collect()
 }
 pub fn list_history(stock: &StockStore) -> Vec<StockHistoryEntry> {
-    stock.lock().unwrap().history.iter().rev().cloned().collect()
+    stock.lock_safe().history.iter().rev().cloned().collect()
 }
 pub fn set_availability(
     app: &AppHandle,
@@ -284,7 +283,7 @@ pub fn set_availability(
     username: &str,
 ) -> Result<(StockItemView, Vec<ServiceItem>), String> {
     let admin = resolve_admin(accounts, username)?;
-    let mut items = pricing.lock().unwrap();
+    let mut items = pricing.lock_safe();
     let item = find_item_mut(&mut items, &id).ok_or_else(|| ITEM_NOT_FOUND.to_string())?;
     let previous = item.clone();
     let mut updated = previous.clone();
@@ -297,7 +296,7 @@ pub fn set_availability(
             }
             return Err(format!("Échec de l'enregistrement de l'article : {err}"));
         }
-        let mut data = stock.lock().unwrap();
+        let mut data = stock.lock_safe();
         push_history(
             &mut data,
             &admin,
@@ -309,7 +308,7 @@ pub fn set_availability(
         );
         persist_history(app, &data);
     }
-    let quantity = stock.lock().unwrap().quantities.get(&id).copied();
+    let quantity = stock.lock_safe().quantities.get(&id).copied();
     Ok((to_view(&updated, quantity), items.clone()))
 }
 pub fn set_quantity(
@@ -323,12 +322,12 @@ pub fn set_quantity(
 ) -> Result<StockItemView, String> {
     let admin = resolve_admin(accounts, username)?;
     check_quantity(quantity)?;
-    let items = pricing.lock().unwrap();
+    let items = pricing.lock_safe();
     let item = items
         .iter()
         .find(|i| i.id == id)
         .ok_or_else(|| ITEM_NOT_FOUND.to_string())?;
-    let mut data = stock.lock().unwrap();
+    let mut data = stock.lock_safe();
     let previous = data.quantities.get(&id).copied();
     if previous != quantity {
         let snapshot = data.clone();
@@ -363,7 +362,7 @@ pub fn create_item(
         return Err(format!("Le prix ne peut pas dépasser {MAX_ITEM_PRICE}."));
     }
     check_quantity(new.quantity)?;
-    let mut items = pricing.lock().unwrap();
+    let mut items = pricing.lock_safe();
     ensure_unique(&items, &fields, None)?;
     let mut id = generate_id();
     while items.iter().any(|i| i.id == id) {
@@ -386,7 +385,7 @@ pub fn create_item(
         return Err(format!("Échec de l'enregistrement de l'article : {err}"));
     }
     if let Some(quantity) = new.quantity {
-        let mut data = stock.lock().unwrap();
+        let mut data = stock.lock_safe();
         let snapshot = data.clone();
         data.quantities.insert(item.id.clone(), quantity);
         push_quantity_history(&mut data, &admin, &item, None, Some(quantity), None);
@@ -414,7 +413,7 @@ pub fn consume_order(
     handled_by: Option<&str>,
 ) {
     let actor = order_actor(accounts, handled_by);
-    let items = pricing.lock().unwrap();
+    let items = pricing.lock_safe();
     let mut totals: Vec<(&ServiceItem, u32)> = Vec::new();
     for (service_type, quantity) in lines {
         let Some(item) = find_item_by_service_type(&items, service_type) else {
@@ -426,7 +425,7 @@ pub fn consume_order(
             totals.push((item, *quantity));
         }
     }
-    let mut data = stock.lock().unwrap();
+    let mut data = stock.lock_safe();
     let snapshot = data.clone();
     let mut changed = false;
     for (item, quantity) in totals {
@@ -463,7 +462,7 @@ pub fn update_item(
     fields: StockItemFields,
 ) -> Result<(StockItemView, Vec<ServiceItem>), String> {
     let fields = clean_fields(fields)?;
-    let mut items = pricing.lock().unwrap();
+    let mut items = pricing.lock_safe();
     ensure_unique(&items, &fields, Some(id.as_str()))?;
     let item = find_item_mut(&mut items, &id).ok_or_else(|| ITEM_NOT_FOUND.to_string())?;
     let previous = item.clone();
@@ -479,6 +478,6 @@ pub fn update_item(
             return Err(format!("Échec de l'enregistrement de l'article : {err}"));
         }
     }
-    let quantity = stock.lock().unwrap().quantities.get(&id).copied();
+    let quantity = stock.lock_safe().quantities.get(&id).copied();
     Ok((to_view(&updated, quantity), items.clone()))
 }

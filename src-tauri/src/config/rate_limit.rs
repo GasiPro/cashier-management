@@ -1,3 +1,4 @@
+use crate::app::sync::LockExt;
 use crate::config::clock;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as SyncMutex};
@@ -16,7 +17,7 @@ pub(crate) fn new_tracker() -> AttemptTracker {
 }
 pub(crate) fn seconds_until_unlocked(tracker: &AttemptTracker, key: &str) -> Option<i64> {
     let now = clock::now_local().timestamp();
-    let guard = tracker.lock().unwrap();
+    let guard = tracker.lock_safe();
     guard.get(key).and_then(|record| {
         record
             .locked_until
@@ -26,7 +27,7 @@ pub(crate) fn seconds_until_unlocked(tracker: &AttemptTracker, key: &str) -> Opt
 }
 pub(crate) fn record_failure(tracker: &AttemptTracker, key: &str) {
     let now = clock::now_local().timestamp();
-    let mut guard = tracker.lock().unwrap();
+    let mut guard = tracker.lock_safe();
     if guard.len() >= PRUNE_THRESHOLD {
         guard.retain(|_, record| record.locked_until.is_some_and(|until| until > now));
     }
@@ -39,6 +40,6 @@ pub(crate) fn record_failure(tracker: &AttemptTracker, key: &str) {
     }
 }
 pub(crate) fn record_success(tracker: &AttemptTracker, key: &str) {
-    let mut guard = tracker.lock().unwrap();
+    let mut guard = tracker.lock_safe();
     guard.remove(key);
 }

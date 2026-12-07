@@ -1,3 +1,4 @@
+use crate::app::sync::LockExt;
 use crate::config::internet_config::{INTERNET_PROBE_ADDRESSES, INTERNET_PROBE_TIMEOUT_SECS};
 use crate::models::internet::InternetStatus;
 use crate::services::setting_service;
@@ -11,10 +12,10 @@ pub fn new_state() -> InternetState {
     Arc::new(SyncMutex::new(InternetStatus::default()))
 }
 pub fn snapshot(state: &InternetState) -> InternetStatus {
-    *state.lock().unwrap()
+    *state.lock_safe()
 }
 fn apply_enabled(state: &InternetState, enabled: bool) {
-    let mut status = state.lock().unwrap();
+    let mut status = state.lock_safe();
     status.enabled = enabled;
     status.online = status.online && enabled;
 }
@@ -37,7 +38,7 @@ async fn reachable() -> bool {
 }
 pub async fn refresh(state: &InternetState) -> InternetStatus {
     let reached = snapshot(state).enabled && reachable().await;
-    let mut status = state.lock().unwrap();
+    let mut status = state.lock_safe();
     status.online = reached && status.enabled;
     *status
 }

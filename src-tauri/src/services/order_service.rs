@@ -1,3 +1,4 @@
+use crate::app::sync::LockExt;
 use crate::config::clock;
 use crate::config::default::{DEFAULT_NEXT_GROUP_ID, DEFAULT_NEXT_ORDER_ID};
 use crate::app::AppState;
@@ -55,16 +56,16 @@ impl OrderService {
             OrderApi::load_next_id(app).max(orders.iter().map(|o| o.id + 1).max().unwrap_or(0));
         let next_group_id = OrderApi::load_next_group_id(app)
             .max(orders.iter().map(|o| o.group_id + 1).max().unwrap_or(0));
-        *self.state.lock().unwrap() = OrderState {
+        *self.state.lock_safe() = OrderState {
             orders,
             next_id,
             next_group_id,
             rebase: true,
         };
-        *self.app_handle.lock().unwrap() = Some(app.clone());
+        *self.app_handle.lock_safe() = Some(app.clone());
     }
     pub fn get_orders(&self) -> Vec<Order> {
-        self.state.lock().unwrap().orders.clone()
+        self.state.lock_safe().orders.clone()
     }
     pub fn get_pending(&self) -> Vec<Order> {
         self.orders_with_status(OrderStatus::EnAttente)
@@ -251,24 +252,24 @@ impl OrderService {
         })
     }
     fn rebase_target(&self) -> Option<(i64, i64)> {
-        if !self.state.lock().unwrap().rebase {
+        if !self.state.lock_safe().rebase {
             return None;
         }
-        let app = self.app_handle.lock().unwrap().clone()?;
+        let app = self.app_handle.lock_safe().clone()?;
         let (mut line, mut group) = removed_service::highest_order_ids(&app);
-        let state = self.state.lock().unwrap();
+        let state = self.state.lock_safe();
         line = line.max(state.orders.iter().map(|o| o.id).max().unwrap_or(0));
         group = group.max(state.orders.iter().map(|o| o.group_id).max().unwrap_or(0));
         Some((next_after_past(line), next_after_past(group)))
     }
     fn catalog(&self) -> Vec<ServiceItem> {
-        let app_handle = self.app_handle.lock().unwrap().clone();
+        let app_handle = self.app_handle.lock_safe().clone();
         app_handle
             .and_then(|app| pricing_repository::load(&app))
             .unwrap_or_default()
     }
     fn consume_stock(&self, group_id: i64, handled_by: Option<&str>) {
-        let Some(app_handle) = self.app_handle.lock().unwrap().clone() else {
+        let Some(app_handle) = self.app_handle.lock_safe().clone() else {
             return;
         };
         let Some(state) = app_handle.try_state::<AppState>() else {
@@ -276,8 +277,7 @@ impl OrderService {
         };
         let lines: Vec<(String, u32)> = self
             .state
-            .lock()
-            .unwrap()
+            .lock_safe()
             .orders
             .iter()
             .filter(|o| o.group_id == group_id && o.status == OrderStatus::Paye)
@@ -297,7 +297,7 @@ impl OrderService {
         if adjustments.is_empty() {
             return;
         }
-        let Some(app_handle) = self.app_handle.lock().unwrap().clone() else {
+        let Some(app_handle) = self.app_handle.lock_safe().clone() else {
             return;
         };
         let counter_id = account_repository::load(&app_handle)
@@ -335,8 +335,7 @@ impl OrderService {
     }
     fn orders_with_status(&self, status: OrderStatus) -> Vec<Order> {
         self.state
-            .lock()
-            .unwrap()
+            .lock_safe()
             .orders
             .iter()
             .filter(|o| o.status == status)
@@ -392,7 +391,7 @@ impl OrderService {
                 .retain(|o| !(o.status == OrderStatus::EnAttente && is_target(o)));
             Ok(())
         })?;
-        let app_handle = self.app_handle.lock().unwrap().clone();
+        let app_handle = self.app_handle.lock_safe().clone();
         if let Some(app) = app_handle {
             let _ = removed_service::forget_orders(&app, &removed_lines);
         }
@@ -402,7 +401,7 @@ impl OrderService {
         &self,
         change: impl FnOnce(&mut OrderState) -> Result<(), String>,
     ) -> Result<(), String> {
-        let mut guard = self.state.lock().unwrap();
+        let mut guard = self.state.lock_safe();
         let snapshot = guard.clone();
         if let Err(err) = change(&mut *guard) {
             *guard = snapshot;
@@ -411,7 +410,7 @@ impl OrderService {
         self.commit(&mut guard, snapshot)
     }
     fn commit(&self, state: &mut OrderState, snapshot: OrderState) -> Result<(), String> {
-        let app_handle = self.app_handle.lock().unwrap().clone();
+        let app_handle = self.app_handle.lock_safe().clone();
         let Some(app_handle) = app_handle else {
             *state = snapshot;
             return Err("Serveur non prêt. Réessayez.".to_string());

@@ -1,3 +1,4 @@
+use crate::app::sync::LockExt;
 use crate::config::clock;
 use crate::config::setting_config::{
     clamp_font_size, clamp_max_connected_devices, is_valid_custom_port, DATE_FORMATS, LANGUAGES,
@@ -259,7 +260,7 @@ pub async fn set_theme(
     Ok(theme.as_str().to_string())
 }
 pub fn get_max_connected_devices(max_connected_devices: &MaxConnectedDevices) -> u32 {
-    *max_connected_devices.lock().unwrap()
+    *max_connected_devices.lock_safe()
 }
 pub async fn set_max_connected_devices(
     app: &AppHandle,
@@ -269,7 +270,7 @@ pub async fn set_max_connected_devices(
     let clamped = clamp_max_connected_devices(value);
     update_settings(app, |settings| settings.max_connected_devices = clamped)
         .map_err(|err| format!("Échec de l'enregistrement du paramètre : {err}"))?;
-    *max_connected_devices.lock().unwrap() = clamped;
+    *max_connected_devices.lock_safe() = clamped;
     Ok(clamped)
 }
 pub fn get_custom_port(app: &AppHandle) -> Option<u16> {

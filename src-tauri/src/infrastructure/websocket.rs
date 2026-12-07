@@ -1,3 +1,4 @@
+use crate::app::sync::LockExt;
 use crate::config::clock;
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
@@ -149,7 +150,7 @@ fn spawn_accept_loop(ctx: WsContext, std_listener: std::net::TcpListener) {
             }
         }
     });
-    if let Some(previous) = SERVER_TASK.lock().unwrap().replace(task) {
+    if let Some(previous) = SERVER_TASK.lock_safe().replace(task) {
         previous.abort();
     }
 }
@@ -161,13 +162,12 @@ pub(crate) fn start_server(ctx: WsContext) {
         );
         return;
     };
-    *SERVER_CONTEXT.lock().unwrap() = Some(ctx.clone());
+    *SERVER_CONTEXT.lock_safe() = Some(ctx.clone());
     spawn_accept_loop(ctx, std_listener);
 }
 pub(crate) fn rebind_server(port: Option<u16>) -> Result<u16, String> {
     let ctx = SERVER_CONTEXT
-        .lock()
-        .unwrap()
+        .lock_safe()
         .clone()
         .ok_or_else(|| SERVER_NOT_READY.to_string())?;
     let target = port.unwrap_or(WS_PORT);
@@ -238,7 +238,7 @@ async fn drop_peer(ctx: &WsContext, addr: SocketAddr) {
 }
 async fn handle_connection(ctx: &WsContext, stream: TcpStream, addr: SocketAddr) {
     let blacklisted = {
-        let guard = ctx.blacklist.lock().unwrap();
+        let guard = ctx.blacklist.lock_safe();
         connection::is_blacklisted(&guard, &addr.to_string())
     };
     if blacklisted {
@@ -258,14 +258,14 @@ async fn handle_connection(ctx: &WsContext, stream: TcpStream, addr: SocketAddr)
             stream,
             move |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
                 if let Some(raw_query) = request.uri().query() {
-                    *captured_query.lock().unwrap() = raw_query.to_string();
+                    *captured_query.lock_safe() = raw_query.to_string();
                 }
                 if let Some(agent) = request
                     .headers()
                     .get("user-agent")
                     .and_then(|value| value.to_str().ok())
                 {
-                    *captured_agent.lock().unwrap() = agent.to_string();
+                    *captured_agent.lock_safe() = agent.to_string();
                 }
                 Ok(response)
             },
@@ -275,16 +275,16 @@ async fn handle_connection(ctx: &WsContext, stream: TcpStream, addr: SocketAddr)
     let Ok(Ok(ws_stream)) = handshake else {
         return;
     };
-    let (machine_name, device_id) = connection::machine_identity(&query.lock().unwrap());
+    let (machine_name, device_id) = connection::machine_identity(&query.lock_safe());
     let device_blocked = {
-        let guard = ctx.blacklist.lock().unwrap();
+        let guard = ctx.blacklist.lock_safe();
         connection::is_device_blacklisted(&guard, &device_id)
     };
     if device_blocked {
         return;
     }
     let machine = machine_name
-        .unwrap_or_else(|| connection::describe_machine(&user_agent.lock().unwrap()));
+        .unwrap_or_else(|| connection::describe_machine(&user_agent.lock_safe()));
     let (mut ws_sender, mut ws_receiver) = ws_stream.split();
     let (tx, mut rx) = mpsc::unbounded_channel();
     ctx.peers.lock().await.insert(addr, PeerState::new(tx, machine, device_id));
@@ -425,7 +425,7 @@ async fn handle_text(ctx: &WsContext, addr: SocketAddr, text: &str) {
         }
         ClientMessage::RequestPricing => {
             if approved_caller(&ctx.peers, addr).await.is_some() {
-                let items = ctx.pricing.lock().unwrap().clone();
+                let items = ctx.pricing.lock_safe().clone();
                 send_to_addr(&ctx.peers, addr, &ServerMessage::Pricing { data: items }).await;
             }
         }
@@ -527,7 +527,7 @@ async fn register_counter(ctx: &WsContext, addr: SocketAddr, token: &str) {
     let Some(username) = consume_token(ctx, addr, token, SessionRole::Counter).await else {
         return;
     };
-    let max = *ctx.max_connected_devices.lock().unwrap();
+    let max = *ctx.max_connected_devices.lock_safe();
     let admitted = {
         let mut guard = ctx.peers.lock().await;
         if at_capacity(max, connected_device_count(&guard)) {
@@ -595,7 +595,7 @@ async fn request_connection(ctx: &WsContext, addr: SocketAddr, username: &str, p
     }
     let account_id = account_service::find_account_id(&ctx.accounts, username);
     let account_blocked = {
-        let guard = ctx.blacklist.lock().unwrap();
+        let guard = ctx.blacklist.lock_safe();
         connection::is_account_blacklisted(&guard, username, &account_id)
     };
     if account_blocked {
@@ -844,7 +844,7 @@ async fn account_username(peers: &PeerMap, addr: SocketAddr) -> Option<String> {
         .map(|p| p.username.clone())
 }
 fn app_handle(ctx: &WsContext) -> Option<tauri::AppHandle> {
-    ctx.app_handle.lock().unwrap().clone()
+    ctx.app_handle.lock_safe().clone()
 }
 async fn send_currency(ctx: &WsContext, addr: SocketAddr) {
     let Some(app) = app_handle(ctx) else {
@@ -1059,7 +1059,7 @@ pub(crate) async fn is_at_connected_devices_capacity(
     peers: &PeerMap,
     max_connected_devices: &MaxConnectedDevices,
 ) -> bool {
-    let max = *max_connected_devices.lock().unwrap();
+    let max = *max_connected_devices.lock_safe();
     let guard = peers.lock().await;
     at_capacity(max, connected_device_count(&guard))
 }

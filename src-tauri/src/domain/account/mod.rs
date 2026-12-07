@@ -1,3 +1,4 @@
+use crate::app::sync::LockExt;
 use crate::config::clock;
 use argon2::password_hash::{
     rand_core::{OsRng, RngCore},
@@ -143,7 +144,7 @@ fn generate_session_token() -> String {
 pub fn mint_session(sessions: &Sessions, username: &str, role: SessionRole) -> String {
     let token = generate_session_token();
     let now = clock::now_local().timestamp();
-    let mut guard = sessions.lock().unwrap();
+    let mut guard = sessions.lock_safe();
     guard.retain(|_, info| info.expires_at > now);
     guard.insert(
         token.clone(),
@@ -161,7 +162,7 @@ pub fn consume_session(
     expected_role: SessionRole,
 ) -> Option<String> {
     let now = clock::now_local().timestamp();
-    let mut guard = sessions.lock().unwrap();
+    let mut guard = sessions.lock_safe();
     match guard.get(token) {
         Some(info) if info.role == expected_role && info.expires_at > now => {
             let username = info.username.clone();

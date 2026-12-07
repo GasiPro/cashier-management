@@ -1,3 +1,4 @@
+use crate::app::sync::LockExt;
 use crate::config::clock;
 use crate::config::pricing_config::{MAX_CUSTOM_CURRENCIES, PRESET_CURRENCIES};
 use crate::config::pricing_matrix;
@@ -30,7 +31,7 @@ pub fn load_or_bootstrap(app: &AppHandle) -> Vec<ServiceItem> {
     items
 }
 pub fn get_pricing_matrix(pricing: &PricingStore) -> Vec<ServiceItem> {
-    pricing.lock().unwrap().clone()
+    pricing.lock_safe().clone()
 }
 fn reset_editable_without_rules(item: &mut ServiceItem) {
     if item.majoration.is_none() && item.reduction.is_none() {
@@ -43,7 +44,7 @@ fn edit_item(
     id: &str,
     change: impl FnOnce(&mut ServiceItem) -> Result<(), String>,
 ) -> Result<(ServiceItem, ServiceItem, Vec<ServiceItem>), String> {
-    let mut guard = pricing.lock().unwrap();
+    let mut guard = pricing.lock_safe();
     remove_expired_rules(&mut guard, clock::now_utc().timestamp());
     let item = find_item_mut(&mut guard, id).ok_or_else(|| ITEM_NOT_FOUND.to_string())?;
     let previous = item.clone();
@@ -245,7 +246,7 @@ pub fn consume_uses(
     pricing: &PricingStore,
     uses: &[(String, PriceAdjustmentKind)],
 ) -> Option<Vec<ServiceItem>> {
-    let mut guard = pricing.lock().unwrap();
+    let mut guard = pricing.lock_safe();
     let backup = guard.clone();
     let now = clock::now_utc().timestamp();
     let mut changed = remove_expired_rules(&mut guard, now);

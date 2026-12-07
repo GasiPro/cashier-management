@@ -1,3 +1,4 @@
+use crate::app::sync::LockExt;
 use crate::config::clock;
 use crate::domain::account;
 use crate::models::account::{
@@ -68,16 +69,14 @@ fn is_last_active_admin(accounts: &[StoredAccount], username: &str) -> bool {
 }
 pub fn find_account_view(accounts_store: &Accounts, username: &str) -> Option<Account> {
     accounts_store
-        .lock()
-        .unwrap()
+        .lock_safe()
         .iter()
         .find(|a| a.username.eq_ignore_ascii_case(username))
         .map(Account::from)
 }
 pub fn find_account_id(accounts_store: &Accounts, username: &str) -> String {
     accounts_store
-        .lock()
-        .unwrap()
+        .lock_safe()
         .iter()
         .find(|a| a.username.eq_ignore_ascii_case(username))
         .map(|a| a.id.clone())
@@ -95,7 +94,7 @@ pub fn verify_active_credentials(
         return None;
     }
     let username = username.trim();
-    let guard = accounts_store.lock().unwrap();
+    let guard = accounts_store.lock_safe();
     guard
         .iter()
         .find(|a| {
@@ -118,7 +117,7 @@ pub async fn create_account(
     account::validate_password(&password)?;
     let display_name = account::validate_display_name(&display_name)?;
     let password_hash = account::hash_password(&password)?;
-    let mut guard = accounts_store.lock().unwrap();
+    let mut guard = accounts_store.lock_safe();
     if account::username_exists(&guard, &username) {
         return Err("Ce nom d'utilisateur est déjà utilisé.".to_string());
     }
@@ -149,8 +148,7 @@ pub async fn create_account(
 }
 pub fn list_accounts(accounts_store: &Accounts) -> Vec<Account> {
     accounts_store
-        .lock()
-        .unwrap()
+        .lock_safe()
         .iter()
         .map(Account::from)
         .collect()
@@ -174,7 +172,7 @@ pub async fn update_account(
         Some(pwd) => Some(account::hash_password(&pwd)?),
         None => None,
     };
-    let mut guard = accounts_store.lock().unwrap();
+    let mut guard = accounts_store.lock_safe();
     if user_type.is_some_and(|new_type| new_type != UserType::Admin)
         && is_last_active_admin(&guard, &username)
     {
@@ -208,7 +206,7 @@ pub async fn suspend_account(
     username: String,
     reason: Option<String>,
 ) -> Result<Account, String> {
-    let mut guard = accounts_store.lock().unwrap();
+    let mut guard = accounts_store.lock_safe();
     if is_last_active_admin(&guard, &username) {
         return Err(LAST_ADMIN_ERROR.to_string());
     }
@@ -232,7 +230,7 @@ pub async fn reactivate_account(
     accounts_store: &Accounts,
     username: String,
 ) -> Result<Account, String> {
-    let mut guard = accounts_store.lock().unwrap();
+    let mut guard = accounts_store.lock_safe();
     let account = account::find_account_mut(&mut guard, &username)
         .ok_or_else(|| "Compte introuvable.".to_string())?;
     let previous = account.clone();
@@ -253,7 +251,7 @@ pub async fn delete_account(
     accounts_store: &Accounts,
     username: String,
 ) -> Result<(), String> {
-    let mut guard = accounts_store.lock().unwrap();
+    let mut guard = accounts_store.lock_safe();
     let index = guard
         .iter()
         .position(|a| a.username.eq_ignore_ascii_case(&username))
@@ -272,5 +270,5 @@ pub async fn delete_account(
     Ok(())
 }
 pub fn list_account_activities(accounts_store: &Accounts) -> Vec<AccountActivity> {
-    account::list_activities(&accounts_store.lock().unwrap())
+    account::list_activities(&accounts_store.lock_safe())
 }

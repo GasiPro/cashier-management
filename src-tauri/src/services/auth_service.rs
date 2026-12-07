@@ -1,3 +1,4 @@
+use crate::app::sync::LockExt;
 use crate::config::clock;
 use crate::config::rate_limit;
 use crate::domain::account;
@@ -31,7 +32,7 @@ async fn authenticate(
             session_token: None,
         });
     }
-    let mut guard = accounts_store.lock().unwrap();
+    let mut guard = accounts_store.lock_safe();
     let found = guard
         .iter_mut()
         .find(|a| a.username.eq_ignore_ascii_case(&username) && a.user_type == expected_type);
@@ -113,7 +114,7 @@ pub(crate) fn verify_admin_password(
     password: &str,
 ) -> Result<(), String> {
     verify_admin_in(
-        &accounts_store.lock().unwrap(),
+        &accounts_store.lock_safe(),
         auth_attempts,
         "export",
         username,

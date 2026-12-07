@@ -1,3 +1,4 @@
+use crate::app::sync::LockExt;
 use crate::app::AppState;
 use crate::config::{clock, rate_limit};
 use crate::infrastructure::websocket::{self, WsContext};
@@ -11,15 +12,15 @@ pub fn reload_state(app: &AppHandle) {
     let state = app.state::<AppState>();
     let datetime = setting_service::get_datetime(app);
     clock::configure(datetime.auto, datetime.offset_secs, datetime.utc_offset_secs);
-    *state.max_connected_devices.lock().unwrap() =
+    *state.max_connected_devices.lock_safe() =
         setting_service::load_settings(app).max_connected_devices;
-    *state.accounts.lock().unwrap() = account_service::load(app);
-    *state.blacklist.lock().unwrap() = connection_service::load_blacklist(app);
-    *state.connection_history.lock().unwrap() = connection_service::load_history(app);
-    *state.pricing.lock().unwrap() = pricing_service::load_or_bootstrap(app);
-    *state.reports.lock().unwrap() = report_service::load(app);
+    *state.accounts.lock_safe() = account_service::load(app);
+    *state.blacklist.lock_safe() = connection_service::load_blacklist(app);
+    *state.connection_history.lock_safe() = connection_service::load_history(app);
+    *state.pricing.lock_safe() = pricing_service::load_or_bootstrap(app);
+    *state.reports.lock_safe() = report_service::load(app);
     stock_service::migrate_item_ids(app, &state.pricing);
-    *state.stock.lock().unwrap() = stock_service::load(app);
+    *state.stock.lock_safe() = stock_service::load(app);
     state.order_service.load(app);
     internet_service::load(app, &state.internet);
 }

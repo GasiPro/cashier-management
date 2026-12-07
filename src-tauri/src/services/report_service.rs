@@ -1,3 +1,4 @@
+use crate::app::sync::LockExt;
 use crate::config::clock;
 use crate::models::report::Report;
 use crate::repositories::report_repository;
@@ -8,7 +9,7 @@ pub fn load(app: &AppHandle) -> Vec<Report> {
     report_repository::load(app)
 }
 pub fn list_reports(reports: &ReportStore) -> Vec<Report> {
-    reports.lock().unwrap().iter().rev().cloned().collect()
+    reports.lock_safe().iter().rev().cloned().collect()
 }
 pub fn submit_report(
     app: &AppHandle,
@@ -23,7 +24,7 @@ pub fn submit_report(
     if !payload.is_object() {
         return Err("Contenu du rapport invalide.".to_string());
     }
-    let mut guard = reports.lock().unwrap();
+    let mut guard = reports.lock_safe();
     let id = guard.iter().map(|report| report.id).max().unwrap_or(0) + 1;
     guard.push(Report {
         id,
