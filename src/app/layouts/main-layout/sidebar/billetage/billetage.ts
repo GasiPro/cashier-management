@@ -1,4 +1,4 @@
-import { Component, OnDestroy, computed, inject, input, output, signal } from '@angular/core';
+import { Component, OnDestroy, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DenominationStore } from '../../../../data/pricing/denomination.store';
 import { BilletageStore } from '../../../../data/report/billetage.store';
@@ -50,6 +50,15 @@ export class Billetage implements OnDestroy {
     if (gap === 0) return translate('Caisse juste');
     return gap > 0 ? translate('Excédent') : translate('Manquant');
   });
+  constructor() {
+    // Une nouvelle commande encaissée change la CT : le billetage validé n'est plus valable.
+    effect(() => {
+      const theoretical = this.theoretical();
+      untracked(() => {
+        if (this.done() && theoretical !== this.frozen()) this.invalidate();
+      });
+    });
+  }
   countId(value: number): string {
     return `billetage-count-${value}`;
   }
@@ -89,6 +98,12 @@ export class Billetage implements OnDestroy {
   }
   confirm(): void {
     if (this.canConfirm()) this.finish();
+  }
+  private invalidate(): void {
+    this.done.set(false);
+    this.frozen.set(null);
+    this.reason.set('');
+    this.billetageStore.verified.set(false);
   }
   private finish(): void {
     const gap = this.gap();
