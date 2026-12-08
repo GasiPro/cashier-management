@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { formatDateTimeDay } from '../../../shared/utils/date';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -59,7 +59,6 @@ export class StocksPage implements OnInit, OnDestroy {
   private readonly pending = inject(PendingStore);
   private readonly removed = inject(RemovedStore);
   readonly currency = inject(CurrencyStore);
-  private readonly pendingFab = viewChild(PendingFab);
   items = signal<StockItem[]>([]);
   readonly viewItems = computed<StockItem[]>(() => this.items().map((item) => this.project(item)));
   history = signal<StockHistoryEntry[]>([]);
@@ -230,7 +229,6 @@ export class StocksPage implements OnInit, OnDestroy {
     this.editError.set('');
     this.setStatus('', false);
     this.editingId.set(null);
-    this.pendingFab()?.show();
   }
   onApplied(): void {
     this.editingId.set(null);
@@ -401,7 +399,6 @@ export class StocksPage implements OnInit, OnDestroy {
       failed > 0,
     );
     document.getElementById('stock-add-btn')?.focus();
-    if (created > 0) this.pendingFab()?.show();
   }
   createItem(): void {
     const fields: StockItemFields = {
@@ -424,7 +421,6 @@ export class StocksPage implements OnInit, OnDestroy {
     this.setStatus('', false);
     this.showCreate.set(false);
     document.getElementById('stock-add-btn')?.focus();
-    this.pendingFab()?.show();
   }
   private itemLines(real: StockItem, fields: StockItemFields): string[] {
     const lines: string[] = [];
@@ -487,6 +483,5 @@ export class StocksPage implements OnInit, OnDestroy {
     this.editingId.set(null);
     if (fields.type !== item.type) this.setTab(fields.type);
     document.getElementById(`stock-edit-btn-${item.id}`)?.focus();
-    if (this.pending.get(itemKey) || this.pending.get(quantityKey)) this.pendingFab()?.show();
   }
 }
