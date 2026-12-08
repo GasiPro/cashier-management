@@ -8,7 +8,7 @@ use crate::models::pricing::{
     PriceAdjustmentKind, PriceHistoryEntry, PriceLogAction, PriceLogEntry, PricePeak,
     ServiceItemType,
 };
-use crate::models::stock::{StockAction, StockHistoryEntry};
+use crate::models::stock::{StockAction, StockField, StockHistoryEntry, StockLogItem};
 use crate::repositories::{
     account_repository, connection_repository, pricing_repository, stock_repository,
 };
@@ -186,7 +186,45 @@ fn stock_action_label(value: StockAction) -> &'static str {
         StockAction::Availability => "Disponibilité",
         StockAction::Quantity => "Quantité",
         StockAction::Empty => "Stock épuisé",
+        StockAction::Created => "Ajout",
+        StockAction::Updated => "Modification",
+        StockAction::Deleted => "Suppression",
     }
+}
+fn stock_field_label(value: StockField) -> &'static str {
+    match value {
+        StockField::Label => "Nom",
+        StockField::Category => "Catégorie",
+        StockField::Type => "Type",
+    }
+}
+fn stock_item_summary(item: &StockLogItem, l: &Labels) -> String {
+    let quantity = match (item.quantity, item.item_type) {
+        (Some(value), _) => value.to_string(),
+        (None, ServiceItemType::Service) => l.t("Illimité"),
+        (None, ServiceItemType::Product) => l.t("Non suivi"),
+    };
+    format!(
+        "{} : {} ; {} : {quantity}",
+        l.t("Prix"),
+        item.price,
+        l.t("Quantité")
+    )
+}
+fn stock_changes(entry: &StockHistoryEntry, after: bool, l: &Labels) -> String {
+    entry
+        .changes
+        .iter()
+        .map(|c| {
+            let value = if after { &c.after } else { &c.before };
+            let value = match c.field {
+                StockField::Type => l.t(value),
+                _ => value.clone(),
+            };
+            format!("{} : {value}", l.t(stock_field_label(c.field)))
+        })
+        .collect::<Vec<_>>()
+        .join(" ; ")
 }
 fn connection_rows(
     entries: &[ConnectionHistoryEntry],
@@ -303,30 +341,50 @@ fn stock_rows(
     l: &Labels,
     removed: &RemovedLinks,
 ) -> Vec<Vec<Cell>> {
+    let row = |e: &StockHistoryEntry, item: Option<&StockLogItem>| {
+        let item_id = item.map_or(&e.item_id, |i| &i.id);
+        let (before, after) = match (item, e.action) {
+            (Some(i), StockAction::Created) => (String::new(), stock_item_summary(i, l)),
+            (Some(i), StockAction::Deleted) => (stock_item_summary(i, l), String::new()),
+            (Some(_), StockAction::Updated) => {
+                (stock_changes(e, false, l), stock_changes(e, true, l))
+            }
+            _ => (e.before.clone(), e.after.clone()),
+        };
+        vec![
+            number(e.id),
+            text(when(&e.at, zone)),
+            named(
+                &e.admin_username,
+                removed.user(&e.admin_username, &e.admin_id),
+                l,
+            ),
+            text(e.admin_id.as_str()),
+            text(item_id.as_str()),
+            named(
+                item.map_or(&e.item_label, |i| &i.label),
+                removed.item(item_id),
+                l,
+            ),
+            text(item.map_or(&e.item_category, |i| &i.category).as_str()),
+            text(l.t(item_type_label(item.map_or(e.item_type, |i| i.item_type)))),
+            text(l.t(stock_action_label(e.action))),
+            text(before),
+            text(after),
+            e.order_group_id.map_or_else(
+                || Cell::Text(String::new()),
+                |group_id| linked_number(group_id, removed.order_group(group_id), l),
+            ),
+        ]
+    };
     entries
         .iter()
-        .map(|e| {
-            vec![
-                number(e.id),
-                text(when(&e.at, zone)),
-                named(
-                    &e.admin_username,
-                    removed.user(&e.admin_username, &e.admin_id),
-                    l,
-                ),
-                text(e.admin_id.as_str()),
-                text(e.item_id.as_str()),
-                named(&e.item_label, removed.item(&e.item_id), l),
-                text(e.item_category.as_str()),
-                text(l.t(item_type_label(e.item_type))),
-                text(l.t(stock_action_label(e.action))),
-                text(e.before.as_str()),
-                text(e.after.as_str()),
-                e.order_group_id.map_or_else(
-                    || Cell::Text(String::new()),
-                    |group_id| linked_number(group_id, removed.order_group(group_id), l),
-                ),
-            ]
+        .flat_map(|e| {
+            if e.items.is_empty() {
+                vec![row(e, None)]
+            } else {
+                e.items.iter().map(|i| row(e, Some(i))).collect()
+            }
         })
         .collect()
 }

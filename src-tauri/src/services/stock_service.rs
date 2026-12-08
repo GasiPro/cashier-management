@@ -5,16 +5,17 @@ use crate::config::stock_config::{
     MAX_STOCK_HISTORY_ENTRIES,
 };
 use crate::domain::account::generate_id;
-use crate::domain::pricing::{find_item_by_service_type, find_item_mut};
+use crate::domain::pricing::{find_item_by_service_type, find_item_mut, remove_item};
 use crate::models::account::{AccountStatus, UserType};
 use crate::models::pricing::{ServiceItem, ServiceItemType};
 use crate::models::stock::{
-    NewStockItem, StockAction, StockData, StockHistoryEntry, StockItemFields, StockItemView,
-    StockShortfall,
+    NewStockItem, StockAction, StockChange, StockData, StockField, StockHistoryEntry,
+    StockItemFields, StockItemView, StockLogItem, StockShortfall,
 };
 use crate::repositories::{pricing_repository, stock_repository};
 use crate::services::account_service::Accounts;
 use crate::services::pricing_service::PricingStore;
+use crate::services::removed_service;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as SyncMutex};
 use tauri::AppHandle;
@@ -80,9 +81,10 @@ pub fn migrate_item_ids(app: &AppHandle, pricing: &PricingStore) {
             (id, quantity)
         })
         .collect();
-    data.history
-        .iter_mut()
-        .for_each(|entry| remap(&mut entry.item_id));
+    data.history.iter_mut().for_each(|entry| {
+        remap(&mut entry.item_id);
+        entry.items.iter_mut().for_each(|item| remap(&mut item.id));
+    });
     let mut migrated = items.clone();
     migrated.iter_mut().for_each(|item| remap(&mut item.id));
     let saved = stock_repository::save(app, &data)
@@ -179,11 +181,79 @@ fn push_history(
         before,
         after,
         order_group_id,
+        items: Vec::new(),
+        changes: Vec::new(),
+        batch: None,
     });
     if data.history.len() > MAX_STOCK_HISTORY_ENTRIES {
         let overflow = data.history.len() - MAX_STOCK_HISTORY_ENTRIES;
         data.history.drain(0..overflow);
     }
+}
+fn log_item(item: &ServiceItem, quantity: Option<u32>) -> StockLogItem {
+    StockLogItem {
+        id: item.id.clone(),
+        label: item.label.clone(),
+        category: item.category.clone(),
+        item_type: item.item_type,
+        price: item.price,
+        available: item.available,
+        quantity,
+    }
+}
+fn push_item_history(
+    data: &mut StockData,
+    admin: &Admin,
+    item: &ServiceItem,
+    action: StockAction,
+    quantity: Option<u32>,
+    changes: Vec<StockChange>,
+    batch: Option<String>,
+) {
+    if let Some(entry) = data
+        .history
+        .iter_mut()
+        .rev()
+        .find(|e| batch.is_some() && e.batch == batch && e.admin_id == admin.id)
+    {
+        entry.items.push(log_item(item, quantity));
+        return;
+    }
+    push_history(data, admin, item, action, String::new(), String::new(), None);
+    if let Some(entry) = data.history.last_mut() {
+        entry.items.push(log_item(item, quantity));
+        entry.changes = changes;
+        entry.batch = batch;
+    }
+}
+fn type_name(item_type: ServiceItemType) -> &'static str {
+    match item_type {
+        ServiceItemType::Product => "Produit",
+        ServiceItemType::Service => "Service",
+    }
+}
+fn item_changes(before: &ServiceItem, after: &ServiceItem) -> Vec<StockChange> {
+    [
+        (StockField::Label, before.label.as_str(), after.label.as_str()),
+        (
+            StockField::Category,
+            before.category.as_str(),
+            after.category.as_str(),
+        ),
+        (
+            StockField::Type,
+            type_name(before.item_type),
+            type_name(after.item_type),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, old, new)| old != new)
+    .map(|(field, old, new)| StockChange {
+        field,
+        before: old.to_string(),
+        after: new.to_string(),
+    })
+    .collect()
 }
 fn persist_history(app: &AppHandle, data: &StockData) {
     if let Err(err) = stock_repository::save(app, data) {
@@ -385,22 +455,33 @@ pub fn create_item(
         items.pop();
         return Err(format!("Échec de l'enregistrement de l'article : {err}"));
     }
+    let mut data = stock.lock_safe();
+    let snapshot = data.clone();
     if let Some(quantity) = new.quantity {
-        let mut data = stock.lock_safe();
-        let snapshot = data.clone();
         data.quantities.insert(item.id.clone(), quantity);
-        push_quantity_history(&mut data, &admin, &item, None, Some(quantity), None);
-        if let Err(err) = stock_repository::save(app, &data) {
-            *data = snapshot;
-            items.pop();
-            if let Err(rollback) = pricing_repository::save(app, &items) {
-                log::error!(
-                    "Annulation de l'ajout de l'article « {} » impossible : {rollback}",
-                    item.label
-                );
-            }
-            return Err(format!("Échec de l'enregistrement du stock : {err}"));
+    }
+    push_item_history(
+        &mut data,
+        &admin,
+        &item,
+        StockAction::Created,
+        new.quantity,
+        Vec::new(),
+        new.batch,
+    );
+    if new.quantity == Some(0) {
+        push_quantity_history(&mut data, &admin, &item, None, new.quantity, None);
+    }
+    if let Err(err) = stock_repository::save(app, &data) {
+        *data = snapshot;
+        items.pop();
+        if let Err(rollback) = pricing_repository::save(app, &items) {
+            log::error!(
+                "Annulation de l'ajout de l'article « {} » impossible : {rollback}",
+                item.label
+            );
         }
+        return Err(format!("Échec de l'enregistrement du stock : {err}"));
     }
     Ok((to_view(&item, new.quantity), items.clone()))
 }
@@ -466,11 +547,14 @@ pub fn consume_order(
 }
 pub fn update_item(
     app: &AppHandle,
+    accounts: &Accounts,
     pricing: &PricingStore,
     stock: &StockStore,
     id: String,
     fields: StockItemFields,
+    username: &str,
 ) -> Result<(StockItemView, Vec<ServiceItem>), String> {
+    let admin = resolve_admin(accounts, username)?;
     let fields = clean_fields(fields)?;
     let mut items = pricing.lock_safe();
     ensure_unique(&items, &fields, Some(id.as_str()))?;
@@ -487,7 +571,55 @@ pub fn update_item(
             }
             return Err(format!("Échec de l'enregistrement de l'article : {err}"));
         }
+        let mut data = stock.lock_safe();
+        let quantity = data.quantities.get(&id).copied();
+        push_item_history(
+            &mut data,
+            &admin,
+            &updated,
+            StockAction::Updated,
+            quantity,
+            item_changes(&previous, &updated),
+            None,
+        );
+        persist_history(app, &data);
     }
     let quantity = stock.lock_safe().quantities.get(&id).copied();
     Ok((to_view(&updated, quantity), items.clone()))
+}
+pub fn delete_item(
+    app: &AppHandle,
+    accounts: &Accounts,
+    pricing: &PricingStore,
+    stock: &StockStore,
+    id: &str,
+    username: &str,
+) -> Result<Vec<ServiceItem>, String> {
+    let admin = resolve_admin(accounts, username)?;
+    let mut items = pricing.lock_safe();
+    let item = items
+        .iter()
+        .find(|i| i.id == id)
+        .cloned()
+        .ok_or_else(|| ITEM_NOT_FOUND.to_string())?;
+    removed_service::forget_item(app, &item)?;
+    let previous = items.clone();
+    remove_item(&mut items, id);
+    if let Err(err) = pricing_repository::save(app, &items) {
+        *items = previous;
+        return Err(format!("Échec de l'enregistrement de l'article : {err}"));
+    }
+    let mut data = stock.lock_safe();
+    let quantity = data.quantities.remove(id);
+    push_item_history(
+        &mut data,
+        &admin,
+        &item,
+        StockAction::Deleted,
+        quantity,
+        Vec::new(),
+        None,
+    );
+    persist_history(app, &data);
+    Ok(items.clone())
 }

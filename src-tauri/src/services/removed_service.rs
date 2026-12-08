@@ -3,6 +3,7 @@ use crate::models::data_transfer::{
     ExportPackage, RemovedItem, RemovedLinks, RemovedOrder, RemovedSummary, RemovedUser,
 };
 use crate::models::order::Order;
+use crate::models::pricing::ServiceItem;
 use crate::repositories::order_repository::OrderApi;
 use crate::repositories::{
     account_repository, pricing_repository, removed_repository, stock_repository,
@@ -55,7 +56,9 @@ pub fn current(app: &AppHandle) -> RemovedLinks {
     links
         .users
         .retain(|u| !now.users.iter().any(|a| same_user(a, u)));
-    links.items.retain(|i| !now.items.iter().any(|a| a.id == i.id));
+    links
+        .items
+        .retain(|i| !now.items.iter().any(|a| a.id == item_key(&i.id)));
     links.orders.retain(|o| !now.orders.iter().any(|a| a.id == o.id));
     for removed in &mut links.orders {
         if now.orders.iter().any(|a| a.group_id == removed.group_id) {
@@ -97,6 +100,17 @@ pub fn forget_user(app: &AppHandle, account: &StoredAccount) -> Result<(), Strin
         return Ok(());
     }
     links.users.push(gone);
+    removed_repository::save(app, &links)
+}
+pub fn forget_item(app: &AppHandle, item: &ServiceItem) -> Result<(), String> {
+    let mut links = removed_repository::load(app);
+    if links.items.iter().any(|k| k.id == item.id) {
+        return Ok(());
+    }
+    links.items.push(RemovedItem {
+        id: item.id.clone(),
+        label: item.label.clone(),
+    });
     removed_repository::save(app, &links)
 }
 pub fn forget_orders(app: &AppHandle, orders: &[Order]) -> Result<(), String> {

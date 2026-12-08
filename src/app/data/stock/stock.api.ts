@@ -17,9 +17,13 @@ export function createStockItem(
   price: number | null,
   quantity: number | null,
   username: string,
+  batch: string | null = null,
 ): Promise<StockItem> {
-  return ipcInvoke<StockItem>('stock', { method: 'create_item', ...fields, price, quantity, username });
+  return ipcInvoke<StockItem>('stock', { method: 'create_item', ...fields, price, quantity, batch, username });
 }
-export function updateStockItem(id: string, fields: StockItemFields): Promise<StockItem> {
-  return ipcInvoke<StockItem>('stock', { method: 'update_item', id, ...fields });
+export function updateStockItem(id: string, fields: StockItemFields, username: string): Promise<StockItem> {
+  return ipcInvoke<StockItem>('stock', { method: 'update_item', id, ...fields, username });
+}
+export function deleteStockItem(id: string, username: string): Promise<void> {
+  return ipcInvoke<void>('stock', { method: 'delete_item', id, username });
 }

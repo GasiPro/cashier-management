@@ -1234,5 +1234,12 @@ export const ENGLISH_PACK: LanguagePack = {
     "Fichier JSON invalide.": "Invalid JSON file.",
     "Le fichier doit contenir une liste d'articles.": "The file must contain a list of items.",
     "Import : {created} ajouté(s), {skipped} déjà existant(s), {failed} en erreur.": "Import: {created} added, {skipped} already existing, {failed} failed.",
+    "Confirmer la suppression": "Confirm deletion",
+    "Supprimer « {label} » ?": "Delete \"{label}\"?",
+    "« {label} » a été supprimé.": "\"{label}\" has been deleted.",
+    "Ajout": "Added",
+    "Suppression": "Deletion",
+    "Import": "Import",
+    "{count} articles": "{count} items",
   },
 };

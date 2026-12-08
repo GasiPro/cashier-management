@@ -28,6 +28,7 @@ pub enum StockCommand {
         label: String,
         price: Option<u32>,
         quantity: Option<u32>,
+        batch: Option<String>,
         username: String,
     },
     UpdateItem {
@@ -36,6 +37,11 @@ pub enum StockCommand {
         item_type: ServiceItemType,
         category: String,
         label: String,
+        username: String,
+    },
+    DeleteItem {
+        id: String,
+        username: String,
     },
 }
 #[tauri::command]
@@ -88,6 +94,7 @@ pub async fn stock(
             label,
             price,
             quantity,
+            batch,
             username,
         } => {
             let (view, snapshot) = stock_service::create_item(
@@ -103,6 +110,7 @@ pub async fn stock(
                     },
                     price,
                     quantity,
+                    batch,
                 },
                 &username,
             )?;
@@ -114,9 +122,11 @@ pub async fn stock(
             item_type,
             category,
             label,
+            username,
         } => {
             let (view, snapshot) = stock_service::update_item(
                 &app,
+                &state.accounts,
                 &state.pricing,
                 &state.stock,
                 id,
@@ -125,9 +135,22 @@ pub async fn stock(
                     category,
                     label,
                 },
+                &username,
             )?;
             broadcast_to_approved(&state.peers, &ServerMessage::Pricing { data: snapshot }).await;
             Ok(serde_json::json!(view))
+        }
+        StockCommand::DeleteItem { id, username } => {
+            let snapshot = stock_service::delete_item(
+                &app,
+                &state.accounts,
+                &state.pricing,
+                &state.stock,
+                &id,
+                &username,
+            )?;
+            broadcast_to_approved(&state.peers, &ServerMessage::Pricing { data: snapshot }).await;
+            Ok(serde_json::Value::Null)
         }
     }
 }

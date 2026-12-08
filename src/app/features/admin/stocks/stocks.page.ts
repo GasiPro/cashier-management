@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { formatDateTimeDay } from '../../../shared/utils/date';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -11,7 +11,7 @@ import { CurrencyStore } from '../../../data/pricing/currency.store';
 import { getPricingMatrix } from '../../../data/pricing/pricing.api';
 import type { PricingItemType } from '../../../data/pricing/pricing.model';
 import * as stockApi from '../../../data/stock/stock.api';
-import type { StockAction, StockHistoryEntry, StockItem, StockItemFields } from '../../../data/stock/stock.model';
+import type { StockAction, StockChange, StockHistoryEntry, StockItem, StockItemFields } from '../../../data/stock/stock.model';
 import { saveExportFile } from '../../../data/transfer/transfer.api';
 import { Badge, BadgeTone } from '../../../shared/ui/badge/badge';
 import { PendingFab } from '../../../shared/ui/pending-fab/pending-fab';
@@ -26,6 +26,14 @@ const ACTION_BADGES: Record<StockAction, { label: string; tone: BadgeTone }> = {
   availability: { label: 'Disponibilité', tone: 'info' },
   quantity: { label: 'Quantité', tone: 'brand' },
   empty: { label: 'Rupture de stock', tone: 'danger' },
+  created: { label: 'Ajout', tone: 'success' },
+  updated: { label: 'Modification', tone: 'info' },
+  deleted: { label: 'Suppression', tone: 'danger' },
+};
+const FIELD_LABELS: Record<StockChange['field'], string> = {
+  label: 'Nom',
+  category: 'Catégorie',
+  type: 'Type',
 };
 const COPIED_FEEDBACK_MS = 1500;
 const MAX_LABEL_LEN = 60;
@@ -42,6 +50,7 @@ const TYPE_OPTIONS: { value: PricingItemType; label: string }[] = [
 })
 export class StocksPage implements OnInit, OnDestroy {
   readonly actionBadges = ACTION_BADGES;
+  readonly fieldLabels = FIELD_LABELS;
   readonly typeOptions = TYPE_OPTIONS;
   readonly maxLabelLen = MAX_LABEL_LEN;
   readonly maxCategoryLen = MAX_CATEGORY_LEN;
@@ -50,6 +59,7 @@ export class StocksPage implements OnInit, OnDestroy {
   private readonly pending = inject(PendingStore);
   private readonly removed = inject(RemovedStore);
   readonly currency = inject(CurrencyStore);
+  private readonly pendingFab = viewChild(PendingFab);
   items = signal<StockItem[]>([]);
   readonly viewItems = computed<StockItem[]>(() => this.items().map((item) => this.project(item)));
   history = signal<StockHistoryEntry[]>([]);
@@ -62,6 +72,7 @@ export class StocksPage implements OnInit, OnDestroy {
   editingId = signal<string | null>(null);
   editQuantity = signal<number | null>(null);
   editError = signal('');
+  confirmingDelete = signal(false);
   showCreate = signal(false);
   createMode = signal<CreateMode>('choose');
   exporting = signal(false);
@@ -149,7 +160,13 @@ export class StocksPage implements OnInit, OnDestroy {
   typeTone(type: PricingItemType): BadgeTone {
     return type === 'service' ? 'brand' : 'success';
   }
-  quantityLabel(item: StockItem): string {
+  isItemEntry(entry: StockHistoryEntry): boolean {
+    return entry.items.length > 0;
+  }
+  changeValue(change: StockChange, value: string): string {
+    return change.field === 'type' ? translate(value) : value;
+  }
+  quantityLabel(item: Pick<StockItem, 'type' | 'quantity'>): string {
     if (item.quantity === null) return item.type === 'service' ? translate('Illimité') : translate('Non suivi');
     return item.type === 'service' ? translate('Limite : {quantity}', { quantity: item.quantity }) : String(item.quantity);
   }
@@ -188,8 +205,36 @@ export class StocksPage implements OnInit, OnDestroy {
   isPending(id: string): boolean {
     return this.pending.has(`stock:${id}:`);
   }
+  isDeleting(id: string): boolean {
+    return this.pending.has(`stock:${id}:delete`);
+  }
+  askDelete(): void {
+    this.confirmingDelete.set(true);
+    setTimeout(() => document.getElementById('stock-delete-cancel')?.focus());
+  }
+  deleteItem(item: StockItem): void {
+    const real = this.items().find((i) => i.id === item.id);
+    if (!real) return;
+    for (const field of ['item', 'available', 'quantity']) {
+      this.pending.unstage(`stock:${item.id}:${field}`);
+    }
+    this.pending.stage({
+      key: `stock:${item.id}:delete`,
+      payload: item.id,
+      counter: [translate('« {label} » a été supprimé.', { label: real.label })],
+      cashier: [],
+      apply: async () => {
+        await stockApi.deleteStockItem(item.id, this.username);
+      },
+    });
+    this.editError.set('');
+    this.setStatus('', false);
+    this.editingId.set(null);
+    this.pendingFab()?.show();
+  }
   onApplied(): void {
     this.editingId.set(null);
+    void this.removed.refresh();
     void this.load(true);
     this.setStatus(translate('Modifications appliquées.'), false);
   }
@@ -220,6 +265,7 @@ export class StocksPage implements OnInit, OnDestroy {
     this.editType.set(item.type);
     this.editQuantity.set(item.quantity);
     this.editError.set('');
+    this.confirmingDelete.set(false);
     setTimeout(() => document.getElementById(`item-edit-label-${item.id}`)?.focus());
   }
   cancelEdit(): void {
@@ -283,14 +329,19 @@ export class StocksPage implements OnInit, OnDestroy {
       this.exporting.set(false);
     }
   }
-  private stageCreate(fields: StockItemFields, price: number | null, quantity: number | null): void {
+  private stageCreate(
+    fields: StockItemFields,
+    price: number | null,
+    quantity: number | null,
+    batch: string | null = null,
+  ): void {
     this.pending.stage({
       key: `stock:new-${crypto.randomUUID()}:create`,
       payload: fields,
       counter: [translate('« {label} » a été ajouté.', { label: fields.label })],
       cashier: [],
       apply: async () => {
-        await stockApi.createStockItem(fields, price, quantity, this.username);
+        await stockApi.createStockItem(fields, price, quantity, this.username, batch);
       },
     });
   }
@@ -323,7 +374,7 @@ export class StocksPage implements OnInit, OnDestroy {
     const keyOf = (f: { category: string; label: string }) => `${f.category}\u0000${f.label}`.toLowerCase();
     const staged = this.pending.changes().filter((c) => c.key.endsWith(':create')).map((c) => c.payload as StockItemFields);
     const known = new Set([...this.viewItems(), ...staged].map(keyOf));
-    let created = 0;
+    const entries: { fields: StockItemFields; price: number }[] = [];
     let skipped = 0;
     let failed = 0;
     for (const raw of data) {
@@ -338,9 +389,11 @@ export class StocksPage implements OnInit, OnDestroy {
         continue;
       }
       known.add(key);
-      this.stageCreate(entry.fields, entry.price, null);
-      created++;
+      entries.push(entry);
     }
+    const created = entries.length;
+    const batch = created > 1 ? crypto.randomUUID() : null;
+    for (const entry of entries) this.stageCreate(entry.fields, entry.price, null, batch);
     this.createError.set('');
     this.showCreate.set(false);
     this.setStatus(
@@ -348,6 +401,7 @@ export class StocksPage implements OnInit, OnDestroy {
       failed > 0,
     );
     document.getElementById('stock-add-btn')?.focus();
+    if (created > 0) this.pendingFab()?.show();
   }
   createItem(): void {
     const fields: StockItemFields = {
@@ -370,6 +424,7 @@ export class StocksPage implements OnInit, OnDestroy {
     this.setStatus('', false);
     this.showCreate.set(false);
     document.getElementById('stock-add-btn')?.focus();
+    this.pendingFab()?.show();
   }
   private itemLines(real: StockItem, fields: StockItemFields): string[] {
     const lines: string[] = [];
@@ -409,7 +464,7 @@ export class StocksPage implements OnInit, OnDestroy {
         counter: lines,
         cashier: [],
         apply: async () => {
-          await stockApi.updateStockItem(item.id, fields);
+          await stockApi.updateStockItem(item.id, fields, this.username);
         },
       });
     }
@@ -432,5 +487,6 @@ export class StocksPage implements OnInit, OnDestroy {
     this.editingId.set(null);
     if (fields.type !== item.type) this.setTab(fields.type);
     document.getElementById(`stock-edit-btn-${item.id}`)?.focus();
+    if (this.pending.get(itemKey) || this.pending.get(quantityKey)) this.pendingFab()?.show();
   }
 }

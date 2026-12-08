@@ -1,6 +1,14 @@
 import { translate } from '../../core/i18n/translate';
 import type { PricingItemType } from '../pricing/pricing.model';
-export type StockAction = 'availability' | 'quantity' | 'empty';
+export type StockAction = 'availability' | 'quantity' | 'empty' | 'created' | 'updated' | 'deleted';
+export interface StockChange {
+  field: 'label' | 'category' | 'type';
+  before: string;
+  after: string;
+}
+export interface StockLogItem extends StockItem {
+  price: number;
+}
 export interface StockItem {
   id: string;
   label: string;
@@ -22,6 +30,9 @@ export interface StockHistoryEntry {
   before: string;
   after: string;
   order_group_id: number | null;
+  items: StockLogItem[];
+  changes: StockChange[];
+  batch: string | null;
 }
 export interface StockItemFields {
   type: PricingItemType;
