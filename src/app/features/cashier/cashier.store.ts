@@ -5,7 +5,7 @@ import { OrderGroup } from '../../data/order/order.model';
 import { OrderStore } from '../../data/order/order.store';
 import { formatGroupId, getGroupItemsSummary } from '../../data/order/order.utils';
 import { BottomBarNotification } from '../../layouts/main-layout/bottom-bar/bottom-bar';
-import { clockNow, currentDayIso, dayOfIso, localeTime } from '../../core/display/datetime-settings';
+import { clockNow, localeTime } from '../../core/display/datetime-settings';
 import { formatRelativeDay } from '../../shared/utils/date';
 import { translate } from '../../core/i18n/translate';
 export type CashierPanel = 'devices' | 'report' | 'history';
@@ -41,13 +41,9 @@ export class CashierStore {
   constructor(private orders: OrderStore) {}
   recentPaidGroups = computed(() => this.orders.paidGroups().slice(0, 5));
   /** Encaissements du jour uniquement — utilisé pour les compteurs de la barre de navigation. */
-  todaysPaidGroups = computed(() =>
-    this.orders.paidGroups().filter((g) => g.paidAt && this.isToday(g.paidAt)),
-  );
+  todaysPaidGroups = computed(() => this.orders.todaysPaidGroups());
   /** Total encaissé aujourd'hui uniquement — utilisé pour les compteurs de la barre de navigation. */
-  todaysRevenue = computed(() =>
-    this.todaysPaidGroups().reduce((sum, g) => sum + g.totalAmount, 0),
-  );
+  todaysRevenue = computed(() => this.orders.todaysRevenue());
   selectedGroup = computed<OrderGroup | null>(() => {
     const id = this.selectedGroupId();
     if (id === null) return null;
@@ -181,8 +177,5 @@ export class CashierStore {
       [...list, { id: ++this.notificationIdCounter, message: msg, time, alert: level !== 'quiet' }].slice(-30),
     );
     if (level === 'sound') playAlertSound();
-  }
-  private isToday(iso: string): boolean {
-    return dayOfIso(iso) === currentDayIso();
   }
 }

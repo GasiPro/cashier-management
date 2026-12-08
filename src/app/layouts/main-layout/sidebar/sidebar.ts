@@ -1,7 +1,9 @@
-import { Component, EventEmitter, Output, input, signal } from '@angular/core';
+import { Component, EventEmitter, Output, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
+import { SessionStore } from '../../../core/auth/session.store';
+import { OrderStore } from '../../../data/order/order.store';
 import { DenominationStore } from '../../../data/pricing/denomination.store';
 import { Billetage, BilletageResult } from './billetage/billetage';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
@@ -22,7 +24,9 @@ export class LeftSidebar {
   @Output() calculatriceClick = new EventEmitter<void>();
   @Output() memoClick = new EventEmitter<void>();
   @Output() billetageValidated = new EventEmitter<BilletageResult>();
-  theoreticalCash = input<number | null>(null);
+  readonly theoreticalCash = computed(() =>
+    this.session.role() === 'caissier' ? this.orders.todaysRevenue() : null,
+  );
   private currentUrl = signal('');
   calculatriceSlot = signal<ToolSlot | null>(null);
   display = signal('0');
@@ -35,6 +39,8 @@ export class LeftSidebar {
   constructor(
     private router: Router,
     private denominations: DenominationStore,
+    private session: SessionStore,
+    private orders: OrderStore,
   ) {
     this.currentUrl.set(this.router.url);
     this.router.events
