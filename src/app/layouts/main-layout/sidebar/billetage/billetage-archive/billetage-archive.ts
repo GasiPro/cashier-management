@@ -1,8 +1,9 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { errorMessage } from '../../../../core/error/error-messages';
 import { translate } from '../../../../core/i18n/translate';
 import { BilletageRecord, listBilletages } from '../../../../data/report/billetage.api';
+import { BilletageStore } from '../../../../data/report/billetage.store';
 import { DateTimeDayPipe } from '../../../../shared/pipes/date-time-day.pipe';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
@@ -14,13 +15,16 @@ import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
   host: { class: 'flex flex-col flex-1 min-h-0' },
 })
 export class BilletageArchive implements OnInit {
-  records = signal<BilletageRecord[]>([]);
+  private readonly verified = inject(BilletageStore).verified;
+  private readonly all = signal<BilletageRecord[]>([]);
+  /** Le billetage vérifié en cours (le plus récent) n'est archivé que lorsque le rapport n'est plus vérifié. */
+  readonly records = computed(() => (this.verified() ? this.all().slice(1) : this.all()));
   loading = signal(true);
   error = signal('');
   expandedId = signal<number | null>(null);
   async ngOnInit(): Promise<void> {
     try {
-      this.records.set(await listBilletages());
+      this.all.set(await listBilletages());
     } catch (e) {
       console.error('billetage_list failed', e);
       this.error.set(errorMessage(e, translate('Impossible de charger les archives.')));

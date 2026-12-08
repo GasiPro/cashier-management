@@ -74,17 +74,20 @@ export class Billetage implements OnDestroy {
     setTimeout(() => document.getElementById(this.countId(value))?.focus());
   }
   setCount(value: number, event: Event): void {
+    if (this.done()) return;
     const raw = Number((event.target as HTMLInputElement).value);
     const count = Number.isFinite(raw) ? Math.min(Math.max(Math.floor(raw), 0), MAX_COUNT) : 0;
     this.lines.update((list) => list.map((l) => (l.value === value ? { ...l, count } : l)));
   }
   remove(value: number): void {
+    if (this.done()) return;
     this.lines.update((list) => list.filter((l) => l.value !== value));
   }
   reasonChanged(event: Event): void {
     this.reason.set((event.target as HTMLTextAreaElement).value);
   }
   reset(): void {
+    if (this.done()) return;
     this.lines.set([]);
     this.reason.set('');
     this.confirming.set(false);
@@ -94,6 +97,7 @@ export class Billetage implements OnDestroy {
     this.billetageStore.verified.set(false);
   }
   validate(): void {
+    if (this.done()) return;
     if (this.gap() === 0) {
       void this.finish();
     } else {
@@ -103,7 +107,9 @@ export class Billetage implements OnDestroy {
   confirm(): void {
     if (this.canConfirm()) void this.finish();
   }
+  /** Rapport non vérifié : le billetage validé part à l'archive, un nouveau billetage est possible. */
   private invalidate(): void {
+    this.lines.set([]);
     this.done.set(false);
     this.frozen.set(null);
     this.reason.set('');
