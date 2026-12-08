@@ -36,6 +36,7 @@ export class LeftSidebar {
   private storedValue: number | null = null;
   private pendingOperator: string | null = null;
   private waitingForOperand = false;
+  private lastExpression = '';
   constructor(
     private router: Router,
     private denominations: DenominationStore,
@@ -121,7 +122,21 @@ export class LeftSidebar {
   goToSettings(): void {
     this.router.navigate([SETTINGS_ROUTE]);
   }
+  expressionLine(): string {
+    if (this.pendingOperator === null || this.storedValue === null) {
+      return this.lastExpression;
+    }
+    const left = `${this.formatValue(this.storedValue)} ${this.pendingOperator}`;
+    return this.waitingForOperand ? left : `${left} ${this.display()}`;
+  }
+  resultLine(): string {
+    if (this.pendingOperator === null || this.storedValue === null || this.waitingForOperand) {
+      return this.display();
+    }
+    return this.formatValue(this.compute(this.pendingOperator, this.storedValue, this.parseDisplay()));
+  }
   digitPressed(digit: string): void {
+    this.lastExpression = '';
     if (this.waitingForOperand) {
       this.display.set(digit);
       this.waitingForOperand = false;
@@ -130,6 +145,7 @@ export class LeftSidebar {
     this.display.update((value) => (value === '0' ? digit : value + digit));
   }
   decimalPressed(): void {
+    this.lastExpression = '';
     if (this.waitingForOperand) {
       this.display.set('0,');
       this.waitingForOperand = false;
@@ -138,21 +154,25 @@ export class LeftSidebar {
     this.display.update((value) => (value.includes(',') ? value : value + ','));
   }
   toggleSignPressed(): void {
+    this.lastExpression = '';
     this.display.update((value) => {
       if (value === '0') return value;
       return value.startsWith('-') ? value.slice(1) : '-' + value;
     });
   }
   clearPressed(): void {
+    this.lastExpression = '';
     this.display.set('0');
     this.storedValue = null;
     this.pendingOperator = null;
     this.waitingForOperand = false;
   }
   backspacePressed(): void {
+    this.lastExpression = '';
     this.display.update((value) => (value.length > 1 ? value.slice(0, -1) : '0'));
   }
   operatorPressed(operator: string): void {
+    this.lastExpression = '';
     const inputValue = this.parseDisplay();
     if (this.storedValue === null) {
       this.storedValue = inputValue;
@@ -169,6 +189,7 @@ export class LeftSidebar {
       return;
     }
     const result = this.compute(this.pendingOperator, this.storedValue, inputValue);
+    this.lastExpression = `${this.formatValue(this.storedValue)} ${this.pendingOperator} ${this.formatValue(inputValue)}`;
     this.display.set(this.formatValue(result));
     this.storedValue = null;
     this.pendingOperator = null;
