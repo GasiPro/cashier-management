@@ -1,9 +1,11 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { dayOfIso } from '../../../../core/display/datetime-settings';
 import { errorMessage } from '../../../../core/error/error-messages';
 import { translate } from '../../../../core/i18n/translate';
 import { BilletageRecord, listBilletages } from '../../../../data/report/billetage.api';
 import { BilletageStore } from '../../../../data/report/billetage.store';
+import { reportDateLabel } from '../../../../data/report/report-period';
 import { DateTimeDayPipe } from '../../../../shared/pipes/date-time-day.pipe';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
@@ -38,6 +40,12 @@ export class BilletageArchive implements OnInit {
   }
   toggle(id: number): void {
     this.expandedId.update((current) => (current === id ? null : id));
+  }
+  /** Libellé du jour compté si le billetage concerne un autre jour que celui où il a été fait, sinon vide. */
+  pastDayLabel(record: BilletageRecord): string {
+    const day = record.day;
+    if (!day || day === dayOfIso(record.created_at)) return '';
+    return reportDateLabel('jour', day, { start: day, end: day });
   }
   gapClass(gap: number): string {
     if (gap === 0) return 'text-emerald-700';

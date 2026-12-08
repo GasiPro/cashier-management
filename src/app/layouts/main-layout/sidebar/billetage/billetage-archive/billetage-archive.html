@@ -11,6 +11,10 @@
              focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A5F]">
       <span class="min-w-0">
         <span class="block text-xs text-gray-400 tabular-nums">{{ record.created_at | dateTimeDay }}</span>
+        @if (pastDayLabel(record); as pastDay) {
+        <span class="my-0.5 inline-block max-w-full truncate align-bottom rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5
+                     text-[10px] font-semibold text-amber-700 capitalize">{{ 'Jour' | t }} · {{ pastDay }}</span>
+        }
         <span class="block text-sm font-semibold text-[#1A1A1A] tabular-nums">{{ record.physical | money }}</span>
       </span>
       <span class="text-right">

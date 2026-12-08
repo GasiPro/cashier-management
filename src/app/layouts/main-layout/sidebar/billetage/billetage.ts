@@ -1,9 +1,14 @@
 import { Component, OnDestroy, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { currentDayIso, dayOfIso } from '../../../../core/display/datetime-settings';
+import { OrderLine } from '../../../../data/order/order.model';
+import { OrderStore } from '../../../../data/order/order.store';
 import { DenominationStore } from '../../../../data/pricing/denomination.store';
-import { submitBilletage } from '../../../../data/report/billetage.api';
+import { BilletageRecord, listBilletages, submitBilletage } from '../../../../data/report/billetage.api';
 import { BilletageStore } from '../../../../data/report/billetage.store';
 import { reportDateLabel } from '../../../../data/report/report-period';
+import { revenueOf } from '../../../../data/report/report.calculator';
+import { listReports } from '../../../../data/report/report.api';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
 import { translate } from '../../../../core/i18n/translate';
@@ -25,6 +30,12 @@ interface FormState {
   done: boolean;
   frozen: number | null;
 }
+interface PastDay {
+  day: string;
+  label: string;
+  revenue: number;
+  verified: boolean;
+}
 const MAX_COUNT = 1_000_000;
 @Component({
   selector: 'app-billetage',
@@ -38,20 +49,54 @@ export class Billetage implements OnDestroy {
   validated = output<BilletageResult>();
   private readonly denominations = inject(DenominationStore);
   private readonly billetageStore = inject(BilletageStore);
+  private readonly orders = inject(OrderStore);
   lines = signal<BilletageLine[]>([]);
   reason = signal('');
   confirming = signal(false);
   done = signal(false);
   saving = signal(false);
   error = signal('');
+  daysOpen = signal(false);
   /** CT figée au moment de la validation, pour que l'écart affiché ne change plus. */
   private frozen = signal<number | null>(null);
   private currentKey = '';
   private readonly saved = new Map<string, FormState>();
+  private readonly exportedIds = signal<Set<number>>(new Set());
+  private readonly records = signal<BilletageRecord[]>([]);
+  private readonly daysLoaded = signal(false);
   readonly targetDay = computed(() => this.billetageStore.target()?.day ?? null);
   readonly dayLabel = computed(() => {
     const day = this.targetDay();
     return day ? reportDateLabel('jour', day, { start: day, end: day }) : '';
+  });
+  readonly statusLabel = computed(() => this.dayLabel() || translate('Aujourd\'hui'));
+  /** Jours passés dont le rapport n'a pas encore été exporté. */
+  readonly pastDays = computed<PastDay[]>(() => {
+    if (!this.daysLoaded()) return [];
+    const exported = this.exportedIds();
+    const today = currentDayIso();
+    const byDay = new Map<string, OrderLine[]>();
+    for (const o of this.orders.paidOrders()) {
+      if (!o.paid_at || exported.has(o.id)) continue;
+      const day = dayOfIso(o.paid_at);
+      if (!day || day >= today) continue;
+      const list = byDay.get(day);
+      if (list) list.push(o);
+      else byDay.set(day, [o]);
+    }
+    return [...byDay.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([day, orders]) => {
+        const last = Math.max(...orders.map((o) => new Date(o.paid_at as string).getTime()));
+        return {
+          day,
+          label: reportDateLabel('jour', day, { start: day, end: day }),
+          revenue: revenueOf(orders),
+          verified: this.records().some(
+            (b) => (b.day ?? dayOfIso(b.created_at)) === day && new Date(b.created_at).getTime() >= last,
+          ),
+        };
+      });
   });
   private readonly base = computed(
     () => this.billetageStore.target()?.theoretical ?? this.theoretical(),
@@ -81,6 +126,50 @@ export class Billetage implements OnDestroy {
         if (this.done() && base !== this.frozen()) this.invalidate();
       });
     });
+    effect(() => {
+      this.billetageStore.submitted();
+      untracked(() => void this.loadDays());
+    });
+  }
+  private async loadDays(): Promise<void> {
+    try {
+      const [reports, records] = await Promise.all([listReports(), listBilletages()]);
+      const ids = new Set<number>();
+      for (const report of reports) {
+        for (const order of report.payload?.orders ?? []) ids.add(order.id);
+      }
+      this.exportedIds.set(ids);
+      this.records.set(records);
+      this.daysLoaded.set(true);
+      const day = this.targetDay();
+      if (day && !this.pastDays().some((d) => d.day === day)) this.billetageStore.target.set(null);
+    } catch (e) {
+      console.error('load billetage days failed', e);
+    }
+  }
+  toggleDays(): void {
+    const open = !this.daysOpen();
+    this.daysOpen.set(open);
+    if (open) void this.loadDays();
+  }
+  /** Sans jour : billetage du jour. Sinon : charge le billetage du jour passé choisi. */
+  selectDay(entry: PastDay | null): void {
+    this.daysOpen.set(false);
+    if (!entry) {
+      this.billetageStore.target.set(null);
+      return;
+    }
+    const record = this.records().find((b) => (b.day ?? dayOfIso(b.created_at)) === entry.day);
+    if (entry.verified && record) {
+      this.saved.set(entry.day, {
+        lines: record.lines.map((l) => ({ ...l })),
+        reason: record.reason ?? '',
+        confirming: false,
+        done: true,
+        frozen: record.theoretical,
+      });
+    }
+    this.billetageStore.target.set({ day: entry.day, theoretical: entry.revenue });
   }
   countId(value: number): string {
     return `billetage-count-${value}`;
@@ -191,5 +280,6 @@ export class Billetage implements OnDestroy {
   }
   ngOnDestroy(): void {
     this.billetageStore.verified.set(false);
+    this.billetageStore.target.set(null);
   }
 }
