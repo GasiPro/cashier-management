@@ -130,6 +130,42 @@ export class Billetage implements OnDestroy {
       this.billetageStore.submitted();
       untracked(() => void this.loadDays());
     });
+    effect(() => {
+      const records = this.records();
+      const paid = this.orders.paidOrders();
+      if (!this.daysLoaded()) return;
+      untracked(() => this.restoreToday(records, paid));
+    });
+  }
+  /** Après rechargement : le billetage du jour déjà validé (après le dernier encaissement) est restauré. */
+  private restoreToday(records: BilletageRecord[], paid: OrderLine[]): void {
+    const today = currentDayIso();
+    const orders = paid.filter((o) => o.paid_at && dayOfIso(o.paid_at) === today);
+    if (orders.length === 0) return;
+    const last = Math.max(...orders.map((o) => new Date(o.paid_at as string).getTime()));
+    const record = records.find(
+      (b) => (b.day ?? dayOfIso(b.created_at)) === today && new Date(b.created_at).getTime() >= last,
+    );
+    if (!record || record.theoretical !== revenueOf(orders)) return;
+    const viewing = this.currentKey === '';
+    if (viewing ? this.done() : this.saved.get('')?.done) return;
+    const state: FormState = {
+      lines: record.lines.map((l) => ({ ...l })),
+      reason: record.reason ?? '',
+      confirming: false,
+      done: true,
+      frozen: record.theoretical,
+    };
+    if (viewing) {
+      this.lines.set(state.lines);
+      this.reason.set(state.reason);
+      this.confirming.set(false);
+      this.done.set(true);
+      this.frozen.set(state.frozen);
+    } else {
+      this.saved.set('', state);
+    }
+    this.billetageStore.verified.set(true);
   }
   private async loadDays(): Promise<void> {
     try {
