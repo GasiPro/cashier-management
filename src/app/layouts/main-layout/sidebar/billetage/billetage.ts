@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { DenominationStore } from '../../../../data/pricing/denomination.store';
 import { submitBilletage } from '../../../../data/report/billetage.api';
 import { BilletageStore } from '../../../../data/report/billetage.store';
+import { reportDateLabel } from '../../../../data/report/report-period';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
 import { translate } from '../../../../core/i18n/translate';
@@ -16,6 +17,13 @@ export interface BilletageResult {
 interface BilletageLine {
   value: number;
   count: number;
+}
+interface FormState {
+  lines: BilletageLine[];
+  reason: string;
+  confirming: boolean;
+  done: boolean;
+  frozen: number | null;
 }
 const MAX_COUNT = 1_000_000;
 @Component({
@@ -38,9 +46,19 @@ export class Billetage implements OnDestroy {
   error = signal('');
   /** CT figée au moment de la validation, pour que l'écart affiché ne change plus. */
   private frozen = signal<number | null>(null);
+  private currentKey = '';
+  private readonly saved = new Map<string, FormState>();
+  readonly targetDay = computed(() => this.billetageStore.target()?.day ?? null);
+  readonly dayLabel = computed(() => {
+    const day = this.targetDay();
+    return day ? reportDateLabel('jour', day, { start: day, end: day }) : '';
+  });
+  private readonly base = computed(
+    () => this.billetageStore.target()?.theoretical ?? this.theoretical(),
+  );
   readonly available = computed(() => [...this.denominations.values()].sort((a, b) => b - a));
   readonly sortedLines = computed(() => [...this.lines()].sort((a, b) => b.value - a.value));
-  readonly reference = computed(() => this.frozen() ?? this.theoretical());
+  readonly reference = computed(() => this.frozen() ?? this.base());
   readonly physical = computed(() => this.lines().reduce((sum, l) => sum + l.value * l.count, 0));
   readonly gap = computed(() => this.physical() - this.reference());
   readonly canConfirm = computed(() => this.gap() === 0 || this.reason().trim().length > 0);
@@ -56,9 +74,11 @@ export class Billetage implements OnDestroy {
   });
   constructor() {
     effect(() => {
-      const theoretical = this.theoretical();
+      const key = this.billetageStore.target()?.day ?? '';
+      const base = this.base();
       untracked(() => {
-        if (this.done() && theoretical !== this.frozen()) this.invalidate();
+        if (key !== this.currentKey) this.switchTo(key);
+        if (this.done() && base !== this.frozen()) this.invalidate();
       });
     });
   }
@@ -94,7 +114,7 @@ export class Billetage implements OnDestroy {
     this.done.set(false);
     this.frozen.set(null);
     this.error.set('');
-    this.billetageStore.verified.set(false);
+    this.setVerified(false);
   }
   validate(): void {
     if (this.done()) return;
@@ -113,7 +133,29 @@ export class Billetage implements OnDestroy {
     this.done.set(false);
     this.frozen.set(null);
     this.reason.set('');
-    this.billetageStore.verified.set(false);
+    this.setVerified(false);
+  }
+  /** Le jour d'archive est vérifié via les billetages enregistrés ; seul le billetage du jour utilise le signal. */
+  private setVerified(value: boolean): void {
+    if (this.currentKey === '') this.billetageStore.verified.set(value);
+  }
+  /** Change de jour compté : l'état de saisie de chaque jour est conservé. */
+  private switchTo(key: string): void {
+    this.saved.set(this.currentKey, {
+      lines: this.lines(),
+      reason: this.reason(),
+      confirming: this.confirming(),
+      done: this.done(),
+      frozen: this.frozen(),
+    });
+    const next = this.saved.get(key);
+    this.lines.set(next?.lines ?? []);
+    this.reason.set(next?.reason ?? '');
+    this.confirming.set(next?.confirming ?? false);
+    this.done.set(next?.done ?? false);
+    this.frozen.set(next?.frozen ?? null);
+    this.error.set('');
+    this.currentKey = key;
   }
   private async finish(): Promise<void> {
     if (this.saving()) return;
@@ -126,6 +168,7 @@ export class Billetage implements OnDestroy {
         theoretical: this.reference(),
         reason,
         lines: this.sortedLines().filter((l) => l.count > 0),
+        day: this.currentKey || null,
       });
     } catch (e) {
       console.error('billetage_submit failed', e);
@@ -134,6 +177,7 @@ export class Billetage implements OnDestroy {
     } finally {
       this.saving.set(false);
     }
+    this.billetageStore.submitted.update((n) => n + 1);
     this.validated.emit({
       theoretical: this.reference(),
       physical: this.physical(),
@@ -143,7 +187,7 @@ export class Billetage implements OnDestroy {
     this.frozen.set(this.reference());
     this.confirming.set(false);
     this.done.set(true);
-    this.billetageStore.verified.set(true);
+    this.setVerified(true);
   }
   ngOnDestroy(): void {
     this.billetageStore.verified.set(false);

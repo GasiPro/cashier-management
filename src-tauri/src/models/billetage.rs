@@ -14,4 +14,6 @@ pub struct Billetage {
     pub gap: i64,
     pub reason: Option<String>,
     pub lines: Vec<BilletageLine>,
+    #[serde(default)]
+    pub day: Option<String>,
 }

@@ -13,11 +13,13 @@ export interface BilletageRecord {
   gap: number;
   reason: string | null;
   lines: BilletageLineRecord[];
+  day: string | null;
 }
 export interface BilletageInput {
   theoretical: number;
   reason: string | null;
   lines: BilletageLineRecord[];
+  day?: string | null;
 }
 export function listBilletages(): Promise<BilletageRecord[]> {
   return ipcInvoke<BilletageRecord[]>('billetage', { method: 'list' });

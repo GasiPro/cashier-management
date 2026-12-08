@@ -12,6 +12,7 @@ pub enum BilletageCommand {
         theoretical: i64,
         reason: Option<String>,
         lines: Vec<BilletageLine>,
+        day: Option<String>,
     },
 }
 #[tauri::command]
@@ -29,6 +30,7 @@ pub async fn billetage(
             theoretical,
             reason,
             lines,
+            day,
         } => {
             billetage_service::submit_billetage(
                 &app,
@@ -37,6 +39,7 @@ pub async fn billetage(
                 theoretical,
                 reason,
                 lines,
+                day,
             )?;
             Ok(serde_json::Value::Null)
         }

@@ -1,12 +1,13 @@
-import { Component, EventEmitter, Output, computed, inject, input, signal } from '@angular/core';
-import { currentDayIso } from '../../../../core/display/datetime-settings';
+import { Component, EventEmitter, OnDestroy, Output, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { currentDayIso, dayOfIso } from '../../../../core/display/datetime-settings';
 import { CommonModule } from '@angular/common';
 import { OrderLine } from '../../../../data/order/order.model';
 import { ReportExportInput, exportReportXlsx } from '../../../../data/report/report-export';
 import { CurrencyStore } from '../../../../data/pricing/currency.store';
 import { RemovedStore } from '../../../../data/removed/removed.store';
+import { BilletageRecord, listBilletages } from '../../../../data/report/billetage.api';
 import { BilletageStore } from '../../../../data/report/billetage.store';
-import { submitReport } from '../../../../data/report/report.api';
+import { listReports, submitReport } from '../../../../data/report/report.api';
 import {
   Period,
   comparisonLabel,
@@ -32,14 +33,77 @@ import { translate } from '../../../../core/i18n/translate';
   imports: [CommonModule, MoneyPipe, TranslatePipe, RemovedUserPipe],
   templateUrl: './report-panel.html',
 })
-export class ReportPanel {
+export class ReportPanel implements OnDestroy {
   private readonly currencyStore = inject(CurrencyStore);
   private readonly removed = inject(RemovedStore);
-  readonly verified = inject(BilletageStore).verified;
+  private readonly billetageStore = inject(BilletageStore);
+  private readonly exportedIds = signal<Set<number>>(new Set());
+  private readonly billetages = signal<BilletageRecord[]>([]);
+  private readonly archiveLoaded = signal(false);
+  archiveMode = signal(false);
+  archiveDay = signal<string | null>(null);
+  readonly verified = computed(() => {
+    const day = this.archiveDay();
+    return day ? this.isDayVerified(day, this.rapportPaidOrders()) : this.billetageStore.verified();
+  });
   paidOrders = input.required<OrderLine[]>();
   pendingCount = input<number>(0);
   @Output() closed = new EventEmitter<void>();
   @Output() notify = new EventEmitter<string>();
+  constructor() {
+    effect(() => {
+      this.billetageStore.submitted();
+      untracked(() => void this.loadArchiveData());
+    });
+  }
+  ngOnDestroy(): void {
+    this.billetageStore.target.set(null);
+  }
+  private async loadArchiveData(): Promise<void> {
+    try {
+      const [reports, billetages] = await Promise.all([listReports(), listBilletages()]);
+      const ids = new Set<number>();
+      for (const report of reports) {
+        for (const order of report.payload?.orders ?? []) ids.add(order.id);
+      }
+      this.exportedIds.set(ids);
+      this.billetages.set(billetages);
+      this.archiveLoaded.set(true);
+    } catch (e) {
+      console.error('load archive data failed', e);
+    }
+  }
+  /** Vérifié = un billetage de ce jour enregistré après la dernière commande à exporter. */
+  private isDayVerified(day: string, orders: OrderLine[]): boolean {
+    if (orders.length === 0) return false;
+    const last = Math.max(...orders.map((o) => new Date(o.paid_at as string).getTime()));
+    return this.billetages().some(
+      (b) => (b.day ?? dayOfIso(b.created_at)) === day && new Date(b.created_at).getTime() >= last,
+    );
+  }
+  openArchive(): void {
+    this.archiveMode.set(true);
+    this.archiveDay.set(null);
+    this.showRapportDatePicker.set(false);
+    this.billetageStore.target.set(null);
+    void this.loadArchiveData();
+  }
+  openArchiveDay(entry: { day: string; revenue: number; verified: boolean }): void {
+    this.rapportPeriod.set('jour');
+    this.rapportSelectedDate.set(entry.day);
+    this.archiveDay.set(entry.day);
+    this.billetageStore.target.set(
+      entry.verified ? null : { day: entry.day, theoretical: entry.revenue },
+    );
+  }
+  backToToday(): void {
+    this.archiveMode.set(false);
+    this.archiveDay.set(null);
+    this.billetageStore.target.set(null);
+    this.rapportPeriod.set('jour');
+    this.rapportSelectedDate.set(currentDayIso());
+    this.showRapportDatePicker.set(false);
+  }
   exportingRapport = signal(false);
   rapportPeriod = signal<Period>('jour');
   rapportSelectedDate = signal<string>(currentDayIso());
@@ -47,9 +111,34 @@ export class ReportPanel {
   private rapportPeriodBounds = computed(() =>
     periodBounds(this.rapportSelectedDate(), this.rapportPeriod()),
   );
-  private rapportPaidOrders = computed(() =>
-    reportCalc.paidOrdersInPeriod(this.paidOrders(), this.rapportPeriodBounds()),
-  );
+  private rapportPaidOrders = computed(() => {
+    const orders = reportCalc.paidOrdersInPeriod(this.paidOrders(), this.rapportPeriodBounds());
+    return this.archiveDay() ? orders.filter((o) => !this.exportedIds().has(o.id)) : orders;
+  });
+  /** Jours passés dont des commandes payées n'ont jamais été exportées. */
+  readonly archiveEntries = computed(() => {
+    if (!this.archiveLoaded()) return [];
+    const exported = this.exportedIds();
+    const today = currentDayIso();
+    const byDay = new Map<string, OrderLine[]>();
+    for (const o of this.paidOrders()) {
+      if (!o.paid_at || exported.has(o.id)) continue;
+      const day = dayOfIso(o.paid_at);
+      if (!day || day >= today) continue;
+      const list = byDay.get(day);
+      if (list) list.push(o);
+      else byDay.set(day, [o]);
+    }
+    return [...byDay.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([day, orders]) => ({
+        day,
+        label: reportDateLabel('jour', day, { start: day, end: day }),
+        count: reportCalc.clientsCountOf(orders),
+        revenue: reportCalc.revenueOf(orders),
+        verified: this.isDayVerified(day, orders),
+      }));
+  });
   rapportGroupsByUsername = computed(() => reportCalc.sectionsByCounterOf(this.rapportPaidOrders()));
   rapportByCounter = computed(() => reportCalc.byCounterOf(this.rapportPaidOrders()));
   rapportAverageBasket = computed(() => reportCalc.averageBasketOf(this.rapportPaidOrders()));
@@ -123,6 +212,7 @@ export class ReportPanel {
     return !this.isRapportCurrentPeriod() && !this.isRapportPreviousPeriod();
   }
   toggleRapportDatePicker(): void {
+    if (this.archiveMode()) return;
     this.showRapportDatePicker.update((v) => !v);
   }
   onRapportDateChange(value: string): void {
@@ -182,6 +272,10 @@ export class ReportPanel {
         this.notify.emit(translate('Échec de l\'enregistrement du fichier Excel.'));
       }
       if (!sent) this.notify.emit(translate('Échec de l\'envoi du rapport à l\'administrateur.'));
+      else {
+        await this.loadArchiveData();
+        if (this.archiveDay() && this.rapportPaidOrders().length === 0) this.openArchive();
+      }
     } catch (e) {
       console.error('export rapport failed', e);
       this.notify.emit(translate('Échec de l\'export du rapport.'));

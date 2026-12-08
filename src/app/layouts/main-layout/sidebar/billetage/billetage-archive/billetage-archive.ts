@@ -17,8 +17,12 @@ import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
 export class BilletageArchive implements OnInit {
   private readonly verified = inject(BilletageStore).verified;
   private readonly all = signal<BilletageRecord[]>([]);
-  /** Le billetage vérifié en cours (le plus récent) n'est archivé que lorsque le rapport n'est plus vérifié. */
-  readonly records = computed(() => (this.verified() ? this.all().slice(1) : this.all()));
+  readonly records = computed(() => {
+    const all = this.all();
+    if (!this.verified()) return all;
+    const current = all.findIndex((r) => !r.day);
+    return all.filter((_, i) => i !== current);
+  });
   loading = signal(true);
   error = signal('');
   expandedId = signal<number | null>(null);

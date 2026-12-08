@@ -19,10 +19,17 @@ pub fn submit_billetage(
     theoretical: i64,
     reason: Option<String>,
     lines: Vec<BilletageLine>,
+    day: Option<String>,
 ) -> Result<(), String> {
     let cashier_username = cashier_username.trim().to_string();
     if cashier_username.is_empty() {
         return Err("Le caissier à l'origine du billetage est inconnu.".to_string());
+    }
+    let day = day.map(|d| d.trim().to_string()).filter(|d| !d.is_empty());
+    if let Some(d) = &day {
+        if chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_err() {
+            return Err("Jour du billetage invalide.".to_string());
+        }
     }
     let physical: i64 = lines
         .iter()
@@ -46,6 +53,7 @@ pub fn submit_billetage(
         gap,
         reason,
         lines,
+        day,
     });
     if let Err(err) = billetage_repository::save(app, &guard) {
         guard.pop();
