@@ -7,6 +7,7 @@ export type IpcCommandName =
   | 'pricing'
   | 'stock'
   | 'report'
+  | 'billetage'
   | 'server'
   | 'settings'
   | 'file'

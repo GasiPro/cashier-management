@@ -3,8 +3,8 @@ use crate::app::AppState;
 use crate::config::{clock, rate_limit};
 use crate::infrastructure::websocket::{self, WsContext};
 use crate::services::{
-    account_service, connection_service, internet_service, pricing_service, report_service,
-    setting_service, stock_service,
+    account_service, billetage_service, connection_service, internet_service, pricing_service,
+    report_service, setting_service, stock_service,
 };
 use std::sync::{Arc, Mutex as SyncMutex};
 use tauri::{AppHandle, Manager};
@@ -19,6 +19,7 @@ pub fn reload_state(app: &AppHandle) {
     *state.connection_history.lock_safe() = connection_service::load_history(app);
     *state.pricing.lock_safe() = pricing_service::load_or_bootstrap(app);
     *state.reports.lock_safe() = report_service::load(app);
+    *state.billetages.lock_safe() = billetage_service::load(app);
     stock_service::migrate_item_ids(app, &state.pricing);
     *state.stock.lock_safe() = stock_service::load(app);
     state.order_service.load(app);

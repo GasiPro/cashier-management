@@ -6,6 +6,7 @@ import { SessionStore } from '../../../core/auth/session.store';
 import { OrderStore } from '../../../data/order/order.store';
 import { DenominationStore } from '../../../data/pricing/denomination.store';
 import { Billetage, BilletageResult } from './billetage/billetage';
+import { BilletageArchive } from './billetage/billetage-archive';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 export type ToolSlot = 'A' | 'B' | 'C';
 const SETTINGS_ROUTE = '/reglages';
@@ -17,7 +18,7 @@ const SLOT_POSITION_CLASS: Record<ToolSlot, string> = {
 @Component({
   selector: 'app-left-sidebar',
   standalone: true,
-  imports: [CommonModule, Billetage, TranslatePipe],
+  imports: [CommonModule, Billetage, BilletageArchive, TranslatePipe],
   templateUrl: './sidebar.html',
 })
 export class LeftSidebar {
@@ -33,6 +34,7 @@ export class LeftSidebar {
   memoSlot = signal<ToolSlot | null>(null);
   memoText = signal('');
   billetageSlot = signal<ToolSlot | null>(null);
+  archiveOpen = signal(false);
   private storedValue: number | null = null;
   private pendingOperator: string | null = null;
   private waitingForOperand = false;
@@ -88,7 +90,7 @@ export class LeftSidebar {
   }
   openBilletage(): void {
     if (this.billetageSlot() !== null) {
-      this.billetageSlot.set(null);
+      this.closeBilletage();
     } else {
       this.billetageSlot.set(this.assignSlot());
       void this.denominations.load();
@@ -96,6 +98,10 @@ export class LeftSidebar {
   }
   closeBilletage(): void {
     this.billetageSlot.set(null);
+    this.archiveOpen.set(false);
+  }
+  toggleArchive(): void {
+    this.archiveOpen.update((open) => !open);
   }
   billetagePanelClass(): string {
     const slot = this.billetageSlot();

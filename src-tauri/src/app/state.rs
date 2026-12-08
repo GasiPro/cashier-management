@@ -2,6 +2,7 @@ use crate::config::rate_limit::AttemptTracker;
 use crate::infrastructure::websocket::PeerMap;
 use crate::models::account::Sessions;
 use crate::services::account_service::Accounts;
+use crate::services::billetage_service::BilletageStore;
 use crate::services::connection_service::{Blacklist, ConnectionHistory};
 use crate::services::internet_service::InternetState;
 use crate::services::order_service::OrderService;
@@ -19,6 +20,7 @@ pub struct AppState {
     pub connection_history: ConnectionHistory,
     pub pricing: PricingStore,
     pub reports: ReportStore,
+    pub billetages: BilletageStore,
     pub stock: StockStore,
     pub internet: InternetState,
     pub sessions: Sessions,

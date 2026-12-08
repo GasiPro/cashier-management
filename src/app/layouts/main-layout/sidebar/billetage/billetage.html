@@ -64,6 +64,11 @@
     {{ 'Billetage validé.' | t }}
   </p>
   }
+  @if (error()) {
+  <p role="alert" class="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+    {{ error() }}
+  </p>
+  }
   @if (confirming()) {
   @if (gap() !== 0) {
   <div>
@@ -80,7 +85,7 @@
     <button type="button" (click)="confirming.set(false)"
       class="flex-1 h-10 rounded-lg border border-gray-200 bg-white text-sm font-semibold text-gray-600
              hover:bg-gray-50 transition-colors">{{ 'Retour' | t }}</button>
-    <button type="button" (click)="confirm()" [disabled]="!canConfirm()"
+    <button type="button" (click)="confirm()" [disabled]="!canConfirm() || saving()"
       class="flex-1 h-10 rounded-lg bg-[#1E3A5F] text-sm font-semibold text-white hover:bg-[#16304f]
              active:scale-95 transition-all disabled:opacity-40 disabled:active:scale-100">{{ 'OK' | t }}</button>
   </div>
@@ -89,7 +94,7 @@
     <button type="button" (click)="reset()" [disabled]="lines().length === 0"
       class="flex-1 h-10 rounded-lg border border-gray-200 bg-white text-sm font-semibold text-gray-600
              hover:bg-gray-50 transition-colors disabled:opacity-40 disabled:hover:bg-white">{{ 'Réinitialiser' | t }}</button>
-    <button type="button" (click)="validate()" [disabled]="lines().length === 0 || done()"
+    <button type="button" (click)="validate()" [disabled]="lines().length === 0 || done() || saving()"
       class="flex-1 h-10 rounded-lg bg-[#1E3A5F] text-sm font-semibold text-white hover:bg-[#16304f]
              active:scale-95 transition-all disabled:opacity-40 disabled:active:scale-100">{{ 'Valider' | t }}</button>
   </div>

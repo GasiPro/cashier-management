@@ -1,4 +1,5 @@
 pub mod account_repository;
+pub mod billetage_repository;
 pub mod connection_repository;
 pub mod order_repository;
 pub mod pricing_repository;

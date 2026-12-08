@@ -1,10 +1,12 @@
 import { Component, OnDestroy, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DenominationStore } from '../../../../data/pricing/denomination.store';
+import { submitBilletage } from '../../../../data/report/billetage.api';
 import { BilletageStore } from '../../../../data/report/billetage.store';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
 import { translate } from '../../../../core/i18n/translate';
+import { errorMessage } from '../../../../core/error/error-messages';
 export interface BilletageResult {
   theoretical: number;
   physical: number;
@@ -32,6 +34,8 @@ export class Billetage implements OnDestroy {
   reason = signal('');
   confirming = signal(false);
   done = signal(false);
+  saving = signal(false);
+  error = signal('');
   /** CT figée au moment de la validation, pour que l'écart affiché ne change plus. */
   private frozen = signal<number | null>(null);
   readonly available = computed(() => [...this.denominations.values()].sort((a, b) => b - a));
@@ -51,7 +55,6 @@ export class Billetage implements OnDestroy {
     return gap > 0 ? translate('Excédent') : translate('Manquant');
   });
   constructor() {
-    // Une nouvelle commande encaissée change la CT : le billetage validé n'est plus valable.
     effect(() => {
       const theoretical = this.theoretical();
       untracked(() => {
@@ -87,17 +90,18 @@ export class Billetage implements OnDestroy {
     this.confirming.set(false);
     this.done.set(false);
     this.frozen.set(null);
+    this.error.set('');
     this.billetageStore.verified.set(false);
   }
   validate(): void {
     if (this.gap() === 0) {
-      this.finish();
+      void this.finish();
     } else {
       this.confirming.set(true);
     }
   }
   confirm(): void {
-    if (this.canConfirm()) this.finish();
+    if (this.canConfirm()) void this.finish();
   }
   private invalidate(): void {
     this.done.set(false);
@@ -105,13 +109,30 @@ export class Billetage implements OnDestroy {
     this.reason.set('');
     this.billetageStore.verified.set(false);
   }
-  private finish(): void {
+  private async finish(): Promise<void> {
+    if (this.saving()) return;
     const gap = this.gap();
+    const reason = gap === 0 ? null : this.reason().trim();
+    this.saving.set(true);
+    this.error.set('');
+    try {
+      await submitBilletage({
+        theoretical: this.reference(),
+        reason,
+        lines: this.sortedLines().filter((l) => l.count > 0),
+      });
+    } catch (e) {
+      console.error('billetage_submit failed', e);
+      this.error.set(errorMessage(e, translate('Impossible d\'enregistrer le billetage.')));
+      return;
+    } finally {
+      this.saving.set(false);
+    }
     this.validated.emit({
       theoretical: this.reference(),
       physical: this.physical(),
       gap,
-      reason: gap === 0 ? null : this.reason().trim(),
+      reason,
     });
     this.frozen.set(this.reference());
     this.confirming.set(false);

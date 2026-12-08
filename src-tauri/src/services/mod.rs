@@ -1,5 +1,6 @@
 pub mod account_service;
 pub mod auth_service;
+pub mod billetage_service;
 pub mod connection_service;
 pub mod data_service;
 pub mod history_service;
