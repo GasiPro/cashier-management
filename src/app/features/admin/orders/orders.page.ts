@@ -1,14 +1,18 @@
-import { Component, OnDestroy, signal, computed, inject } from '@angular/core';
+import { Component, OnDestroy, signal, computed, effect, inject, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { errorMessage } from '../../../core/error/error-messages';
 import * as orderApi from '../../../data/order/order.api';
 import { OrderStore } from '../../../data/order/order.store';
-import { DayCloseStore } from '../../../data/report/day-close.store';
+import { DayCloseStore, afterCloseCounted } from '../../../data/report/day-close.store';
+import { BilletageRecord, listBilletages, listVerifiedDays } from '../../../data/report/billetage.api';
+import { BilletageStore } from '../../../data/report/billetage.store';
+import { listReports } from '../../../data/report/report.api';
+import { exportedKeys, orderKey } from '../../../data/report/report-archive';
 import { OrderGroup, OrderLine } from '../../../data/order/order.model';
 import { buildGroups, formatGroupId, getGroupItemsSummary } from '../../../data/order/order.utils';
 import { stockShortfallMessage } from '../../../data/stock/stock.model';
-import { localeDate, localeTime, msUntilNextDay, startOfTodayMs } from '../../../core/display/datetime-settings';
+import { dayOfIso, localeDate, localeTime, msUntilNextDay, startOfTodayMs } from '../../../core/display/datetime-settings';
 import { MoneyPipe } from '../../../shared/pipes/money.pipe';
 import { RemovedUserPipe } from '../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
@@ -50,8 +54,38 @@ export class OrdersPage implements OnDestroy {
   }
   private readonly todayStart = signal(startOfTodayMs());
   private midnightTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly billetages = inject(BilletageStore);
+  private readonly records = signal<BilletageRecord[]>([]);
+  private readonly exportedIds = signal<Set<string>>(new Set());
+  private readonly verifiedDays = signal<Set<string>>(new Set());
   constructor() {
     this.scheduleMidnight();
+    effect(() => {
+      this.orderStore.orders();
+      this.billetages.submitted();
+      untracked(() => void this.loadVerification());
+    });
+  }
+  private async loadVerification(): Promise<void> {
+    try {
+      const [reports, verified, records] = await Promise.all([
+        listReports(),
+        listVerifiedDays(),
+        listBilletages(),
+      ]);
+      this.exportedIds.set(exportedKeys(reports));
+      this.verifiedDays.set(new Set(verified));
+      this.records.set(records);
+    } catch (e) {
+      console.error('load order verification failed', e);
+    }
+  }
+  isVerified(group: OrderGroup): boolean {
+    if (group.lines.every((line) => this.exportedIds().has(orderKey(line)))) return true;
+    const day = group.paidAt ? dayOfIso(group.paidAt) : '';
+    const close = this.dayCloses.closeOf(day);
+    if (close && this.dayCloses.isGroupAfterClose(group)) return afterCloseCounted(this.records(), close);
+    return this.verifiedDays().has(day);
   }
   ngOnDestroy(): void {
     if (this.midnightTimer) clearTimeout(this.midnightTimer);

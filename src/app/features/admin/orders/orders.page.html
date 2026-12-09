@@ -181,6 +181,15 @@
                 <span [class]="statusBadgeClass(group.status)">
                   {{ statusLabel(group.status) }}
                 </span>
+                @if (group.status === 'PAYE') {
+                @if (isVerified(group)) {
+                <span class="inline-flex items-center text-[10px] font-semibold uppercase tracking-wide text-emerald-700
+                             bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5 flex-shrink-0">{{ 'Vérifié' | t }}</span>
+                } @else {
+                <span class="inline-flex items-center text-[10px] font-semibold uppercase tracking-wide text-red-700
+                             bg-red-50 border border-red-200 rounded-full px-1.5 py-0.5 flex-shrink-0">{{ 'Non vérifié' | t }}</span>
+                }
+                }
                 @if (dayCloses.isGroupAfterClose(group)) {
                 <span class="inline-flex items-center text-[10px] font-semibold uppercase tracking-wide text-violet-700
                              bg-violet-50 border border-violet-200 rounded-full px-1.5 py-0.5 flex-shrink-0"
