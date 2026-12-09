@@ -94,6 +94,11 @@ const HISTORY_CATEGORIES: HistoryOption[] = [
     label: 'Historique du stock',
     hint: 'Modifications de disponibilité et de quantité du stock.',
   },
+  {
+    id: 'billetages',
+    label: 'Historique des billetages',
+    hint: 'Comptages de caisse : théorique, physique, écart et motif.',
+  },
 ];
 const RELAUNCH_DELAY_MS = 2000;
 const EXPORT_ERROR = "Échec de l'exportation.";
@@ -134,6 +139,7 @@ export class DataPage implements OnInit, OnDestroy {
     accounts: false,
     prices: false,
     stock: false,
+    billetages: false,
   });
   readonly historyOverview = signal<HistorySummary | null>(null);
   readonly canExport = computed(() => Object.values(this.selected()).some(Boolean));
@@ -191,6 +197,7 @@ export class DataPage implements OnInit, OnDestroy {
     if (id === 'connections') return overview.connections;
     if (id === 'accounts') return overview.accounts;
     if (id === 'stock') return overview.stock;
+    if (id === 'billetages') return overview.billetages;
     return (overview.price_history ?? 0) + (overview.price_log ?? 0);
   }
   async startHistoryExport(): Promise<void> {

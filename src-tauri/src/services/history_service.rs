@@ -1,5 +1,6 @@
 use crate::config::clock;
 use crate::models::account::{StoredAccount, UserType};
+use crate::models::billetage::Billetage;
 use crate::models::connection::{ConnectionEvent, ConnectionHistoryEntry};
 use crate::models::data_transfer::{
     HistoryCategory, HistoryExportPrepared, HistorySummary, RemovedLinks,
@@ -10,9 +11,10 @@ use crate::models::pricing::{
 };
 use crate::models::stock::{StockAction, StockField, StockHistoryEntry, StockLogItem};
 use crate::repositories::{
-    account_repository, connection_repository, pricing_repository, stock_repository,
+    account_repository, billetage_repository, connection_repository, pricing_repository,
+    stock_repository,
 };
-use crate::services::removed_service;
+use crate::services::{billetage_service, removed_service};
 use chrono::{DateTime, FixedOffset};
 use rust_xlsxwriter::{Format, Workbook, XlsxError};
 use std::collections::HashMap;
@@ -69,6 +71,17 @@ const PRICE_LOG_HEADERS: [&str; 11] = [
     "Avant",
     "Après",
     "Devise",
+];
+const BILLETAGE_HEADERS: [&str; 9] = [
+    "ID",
+    "Date",
+    "Caissier",
+    "Jour",
+    "Théorique",
+    "Physique",
+    "Écart",
+    "Motif",
+    "Détail",
 ];
 const STOCK_HEADERS: [&str; 12] = [
     "ID",
@@ -388,6 +401,30 @@ fn stock_rows(
         })
         .collect()
 }
+fn billetage_rows(entries: &[Billetage], zone: &FixedOffset) -> Vec<Vec<Cell>> {
+    entries
+        .iter()
+        .map(|b| {
+            vec![
+                number(b.id),
+                text(when(&b.created_at, zone)),
+                text(b.cashier_username.as_str()),
+                text(billetage_service::counted_day(b).unwrap_or_default()),
+                number(b.theoretical),
+                number(b.physical),
+                number(b.gap),
+                text(b.reason.as_deref().unwrap_or_default()),
+                text(
+                    b.lines
+                        .iter()
+                        .map(|l| format!("{} × {}", l.value, l.count))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                ),
+            ]
+        })
+        .collect()
+}
 fn add_sheet(
     workbook: &mut Workbook,
     name: &str,
@@ -444,6 +481,7 @@ pub fn overview(app: &AppHandle) -> HistorySummary {
         price_history: Some(pricing_repository::load_history(app).len()),
         price_log: Some(pricing_repository::load_log(app).len()),
         stock: Some(stock_repository::load(app).history.len()),
+        billetages: Some(billetage_repository::load(app).len()),
     }
 }
 pub fn prepare_export(
@@ -465,6 +503,7 @@ pub fn prepare_export(
         price_history: None,
         price_log: None,
         stock: None,
+        billetages: None,
     };
     if has(HistoryCategory::Connections) {
         let entries = connection_repository::load_history(app);
@@ -520,6 +559,18 @@ pub fn prepare_export(
             "Historique du stock",
             &STOCK_HEADERS,
             &stock_rows(&history, &zone, &l, &removed),
+            &l,
+        )
+        .map_err(failed)?;
+    }
+    if has(HistoryCategory::Billetages) {
+        let entries = billetage_repository::load(app);
+        summary.billetages = Some(entries.len());
+        add_sheet(
+            &mut workbook,
+            "Historique des billetages",
+            &BILLETAGE_HEADERS,
+            &billetage_rows(&entries, &zone),
             &l,
         )
         .map_err(failed)?;

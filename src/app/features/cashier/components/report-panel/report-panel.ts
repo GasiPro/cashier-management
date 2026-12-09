@@ -1,13 +1,14 @@
 import { Component, EventEmitter, OnDestroy, Output, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { currentDayIso, dayOfIso } from '../../../../core/display/datetime-settings';
+import { currentDayIso } from '../../../../core/display/datetime-settings';
 import { CommonModule } from '@angular/common';
 import { OrderLine } from '../../../../data/order/order.model';
 import { ReportExportInput, exportReportXlsx } from '../../../../data/report/report-export';
 import { CurrencyStore } from '../../../../data/pricing/currency.store';
 import { RemovedStore } from '../../../../data/removed/removed.store';
-import { BilletageRecord, listBilletages } from '../../../../data/report/billetage.api';
+import { listVerifiedDays } from '../../../../data/report/billetage.api';
 import { BilletageStore } from '../../../../data/report/billetage.store';
 import { listReports, submitReport } from '../../../../data/report/report.api';
+import { exportedKeys, orderKey, paidOrdersOfDay, unexportedPastDays } from '../../../../data/report/report-archive';
 import {
   Period,
   comparisonLabel,
@@ -37,14 +38,14 @@ export class ReportPanel implements OnDestroy {
   private readonly currencyStore = inject(CurrencyStore);
   private readonly removed = inject(RemovedStore);
   private readonly billetageStore = inject(BilletageStore);
-  private readonly exportedIds = signal<Set<number>>(new Set());
-  private readonly billetages = signal<BilletageRecord[]>([]);
+  private readonly exportedIds = signal<Set<string>>(new Set());
+  private readonly verifiedDays = signal<Set<string>>(new Set());
   private readonly archiveLoaded = signal(false);
   archiveMode = signal(false);
   archiveDay = signal<string | null>(null);
   readonly verified = computed(() => {
-    const day = this.archiveDay();
-    return day ? this.isDayVerified(day, this.rapportPaidOrders()) : this.billetageStore.verified();
+    const day = this.rapportPeriod() === 'jour' ? this.rapportSelectedDate() : currentDayIso();
+    return this.verifiedDays().has(day);
   });
   paidOrders = input.required<OrderLine[]>();
   pendingCount = input<number>(0);
@@ -53,6 +54,7 @@ export class ReportPanel implements OnDestroy {
   constructor() {
     effect(() => {
       this.billetageStore.submitted();
+      this.paidOrders();
       untracked(() => void this.loadArchiveData());
     });
   }
@@ -61,25 +63,13 @@ export class ReportPanel implements OnDestroy {
   }
   private async loadArchiveData(): Promise<void> {
     try {
-      const [reports, billetages] = await Promise.all([listReports(), listBilletages()]);
-      const ids = new Set<number>();
-      for (const report of reports) {
-        for (const order of report.payload?.orders ?? []) ids.add(order.id);
-      }
-      this.exportedIds.set(ids);
-      this.billetages.set(billetages);
+      const [reports, verified] = await Promise.all([listReports(), listVerifiedDays()]);
+      this.exportedIds.set(exportedKeys(reports));
+      this.verifiedDays.set(new Set(verified));
       this.archiveLoaded.set(true);
     } catch (e) {
       console.error('load archive data failed', e);
     }
-  }
-  /** Vérifié = un billetage de ce jour enregistré après la dernière commande à exporter. */
-  private isDayVerified(day: string, orders: OrderLine[]): boolean {
-    if (orders.length === 0) return false;
-    const last = Math.max(...orders.map((o) => new Date(o.paid_at as string).getTime()));
-    return this.billetages().some(
-      (b) => (b.day ?? dayOfIso(b.created_at)) === day && new Date(b.created_at).getTime() >= last,
-    );
   }
   openArchive(): void {
     this.archiveMode.set(true);
@@ -113,30 +103,18 @@ export class ReportPanel implements OnDestroy {
   );
   private rapportPaidOrders = computed(() => {
     const orders = reportCalc.paidOrdersInPeriod(this.paidOrders(), this.rapportPeriodBounds());
-    return this.archiveDay() ? orders.filter((o) => !this.exportedIds().has(o.id)) : orders;
+    return this.archiveDay() ? orders.filter((o) => !this.exportedIds().has(orderKey(o))) : orders;
   });
-  /** Jours passés dont des commandes payées n'ont jamais été exportées. */
   readonly archiveEntries = computed(() => {
     if (!this.archiveLoaded()) return [];
-    const exported = this.exportedIds();
-    const today = currentDayIso();
-    const byDay = new Map<string, OrderLine[]>();
-    for (const o of this.paidOrders()) {
-      if (!o.paid_at || exported.has(o.id)) continue;
-      const day = dayOfIso(o.paid_at);
-      if (!day || day >= today) continue;
-      const list = byDay.get(day);
-      if (list) list.push(o);
-      else byDay.set(day, [o]);
-    }
-    return [...byDay.entries()]
+    return [...unexportedPastDays(this.paidOrders(), this.exportedIds()).entries()]
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([day, orders]) => ({
         day,
         label: reportDateLabel('jour', day, { start: day, end: day }),
         count: reportCalc.clientsCountOf(orders),
-        revenue: reportCalc.revenueOf(orders),
-        verified: this.isDayVerified(day, orders),
+        revenue: reportCalc.revenueOf(paidOrdersOfDay(this.paidOrders(), day)),
+        verified: this.verifiedDays().has(day),
       }));
   });
   rapportGroupsByUsername = computed(() => reportCalc.sectionsByCounterOf(this.rapportPaidOrders()));
@@ -257,24 +235,27 @@ export class ReportPanel implements OnDestroy {
         trend: this.rapportRevenueTrend(),
         comparisonLabel: this.rapportComparisonLabel(),
         timeRange: period === 'jour' ? this.rapportTimeRange() : undefined,
+        period,
+        day: period === 'jour' ? this.rapportSelectedDate() : undefined,
         defaultFileName: reportDefaultFileName(
           period,
           this.rapportSelectedDate(),
           this.rapportPeriodBounds(),
         ),
       };
-      const sent = await this.sendToAdmin(input);
       const result = await exportReportXlsx(input, (username) => this.removed.markUser(username));
-      if (result === 'saved') this.notify.emit(translate('Rapport exporté avec succès !'));
-      else if (result === 'dialog_failed') {
+      if (result === 'saved') {
+        this.notify.emit(translate('Rapport exporté avec succès !'));
+        if (await this.sendToAdmin(input)) {
+          await this.loadArchiveData();
+          if (this.archiveDay() && this.rapportPaidOrders().length === 0) this.openArchive();
+        } else {
+          this.notify.emit(translate('Échec de l\'envoi du rapport à l\'administrateur.'));
+        }
+      } else if (result === 'dialog_failed') {
         this.notify.emit(translate('Échec de l\'export : impossible d\'ouvrir la boîte de dialogue.'));
       } else if (result === 'save_failed') {
         this.notify.emit(translate('Échec de l\'enregistrement du fichier Excel.'));
-      }
-      if (!sent) this.notify.emit(translate('Échec de l\'envoi du rapport à l\'administrateur.'));
-      else {
-        await this.loadArchiveData();
-        if (this.archiveDay() && this.rapportPaidOrders().length === 0) this.openArchive();
       }
     } catch (e) {
       console.error('export rapport failed', e);

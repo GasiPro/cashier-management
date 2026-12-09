@@ -1,4 +1,5 @@
 use crate::models::account::StoredAccount;
+use crate::models::billetage::Billetage;
 use crate::models::connection::BlacklistEntry;
 use crate::models::order::Order;
 use crate::models::pricing::{Currency, ServiceItem};
@@ -50,6 +51,8 @@ pub struct BusinessData {
     pub pricing: PricingData,
     pub stock: StockBackup,
     pub reports: Vec<Report>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub billetages: Option<Vec<Billetage>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeviceBlueprint {
@@ -169,6 +172,7 @@ pub enum HistoryCategory {
     Accounts,
     Prices,
     Stock,
+    Billetages,
 }
 #[derive(Debug, Clone, Serialize)]
 pub struct HistorySummary {
@@ -177,6 +181,7 @@ pub struct HistorySummary {
     pub price_history: Option<usize>,
     pub price_log: Option<usize>,
     pub stock: Option<usize>,
+    pub billetages: Option<usize>,
 }
 #[derive(Debug, Serialize)]
 pub struct HistoryExportPrepared {

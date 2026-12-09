@@ -1,7 +1,10 @@
 use crate::app::sync::LockExt;
 use crate::config::clock;
 use crate::models::billetage::{Billetage, BilletageLine};
+use crate::models::order::{Order, OrderStatus};
 use crate::repositories::billetage_repository;
+use crate::services::order_service::OrderService;
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex as SyncMutex};
 use tauri::AppHandle;
 pub type BilletageStore = Arc<SyncMutex<Vec<Billetage>>>;
@@ -13,30 +16,48 @@ pub fn load(app: &AppHandle) -> Vec<Billetage> {
 pub fn list_billetages(billetages: &BilletageStore) -> Vec<Billetage> {
     billetages.lock_safe().iter().rev().cloned().collect()
 }
-/// Jour compté : le jour explicite, sinon le jour (heure locale) où le billetage a été fait.
-fn counted_day(billetage: &Billetage) -> Option<String> {
-    billetage.day.clone().or_else(|| {
-        chrono::DateTime::parse_from_rfc3339(&billetage.created_at)
-            .ok()
-            .map(|at| {
-                at.with_timezone(clock::now_local().offset())
-                    .format(DAY_FORMAT)
-                    .to_string()
-            })
+fn local_day(value: &str) -> Option<String> {
+    chrono::DateTime::parse_from_rfc3339(value).ok().map(|at| {
+        at.with_timezone(clock::now_local().offset())
+            .format(DAY_FORMAT)
+            .to_string()
     })
 }
-fn counted_lines(lines: &[BilletageLine]) -> Vec<(u32, u32)> {
-    let mut counted: Vec<(u32, u32)> = lines
-        .iter()
-        .filter(|line| line.count > 0)
-        .map(|line| (line.value, line.count))
-        .collect();
-    counted.sort_unstable();
-    counted
+pub fn counted_day(billetage: &Billetage) -> Option<String> {
+    billetage
+        .day
+        .clone()
+        .or_else(|| local_day(&billetage.created_at))
 }
+/// Théorique d'un jour : toutes les commandes payées ce jour-là.
+pub fn day_total(orders: &[Order], day: &str) -> i64 {
+    orders
+        .iter()
+        .filter(|o| o.status == OrderStatus::Paye)
+        .filter(|o| o.paid_at.as_deref().and_then(local_day).as_deref() == Some(day))
+        .map(|o| i64::from(o.quantity) * i64::from(o.unit_price))
+        .sum()
+}
+/// Jour vérifié : le dernier billetage du jour porte le total actuel du jour.
+pub fn is_day_verified(billetages: &[Billetage], orders: &[Order], day: &str) -> bool {
+    billetages
+        .iter()
+        .filter(|b| counted_day(b).as_deref() == Some(day))
+        .max_by_key(|b| b.created_at.as_str())
+        .is_some_and(|b| b.theoretical == day_total(orders, day))
+}
+pub fn verified_days(billetages: &BilletageStore, orders: &[Order]) -> Vec<String> {
+    let guard = billetages.lock_safe();
+    let days: BTreeSet<String> = guard.iter().filter_map(counted_day).collect();
+    days.into_iter()
+        .filter(|day| is_day_verified(&guard, orders, day))
+        .collect()
+}
+#[allow(clippy::too_many_arguments)]
 pub fn submit_billetage(
     app: &AppHandle,
     billetages: &BilletageStore,
+    orders: &OrderService,
     cashier_username: String,
     theoretical: i64,
     reason: Option<String>,
@@ -47,11 +68,15 @@ pub fn submit_billetage(
     if cashier_username.is_empty() {
         return Err("Le caissier à l'origine du billetage est inconnu.".to_string());
     }
-    let day = day.map(|d| d.trim().to_string()).filter(|d| !d.is_empty());
-    if let Some(d) = &day {
-        if chrono::NaiveDate::parse_from_str(d, DAY_FORMAT).is_err() {
-            return Err("Jour du billetage invalide.".to_string());
-        }
+    let invalid_day = || "Jour du billetage invalide.".to_string();
+    let day = day
+        .as_deref()
+        .and_then(|d| chrono::NaiveDate::parse_from_str(d.trim(), DAY_FORMAT).ok())
+        .ok_or_else(invalid_day)?
+        .format(DAY_FORMAT)
+        .to_string();
+    if day > clock::now_local().format(DAY_FORMAT).to_string() {
+        return Err(invalid_day());
     }
     let physical: i64 = lines
         .iter()
@@ -64,19 +89,13 @@ pub fn submit_billetage(
     if gap != 0 && reason.is_none() {
         return Err("Le motif de l'écart est obligatoire.".to_string());
     }
-    let target_day = day
-        .clone()
-        .unwrap_or_else(|| clock::now_local().format(DAY_FORMAT).to_string());
+    let paid = orders.get_paid();
     let mut guard = billetages.lock_safe();
-    let duplicate = guard
-        .iter()
-        .rev()
-        .find(|b| counted_day(b).as_deref() == Some(target_day.as_str()))
-        .is_some_and(|b| {
-            b.theoretical == theoretical && counted_lines(&b.lines) == counted_lines(&lines)
-        });
-    if duplicate {
-        return Err("Ce billetage a déjà été enregistré.".to_string());
+    if day_total(&paid, &day) != theoretical {
+        return Err("Les ventes ont changé, recomptez la caisse.".to_string());
+    }
+    if is_day_verified(&guard, &paid, &day) {
+        return Err("Ce jour a déjà été vérifié par un billetage.".to_string());
     }
     let id = guard.iter().map(|b| b.id).max().unwrap_or(0) + 1;
     guard.push(Billetage {
@@ -88,7 +107,7 @@ pub fn submit_billetage(
         gap,
         reason,
         lines,
-        day,
+        day: Some(day),
     });
     if let Err(err) = billetage_repository::save(app, &guard) {
         guard.pop();

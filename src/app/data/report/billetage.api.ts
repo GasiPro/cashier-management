@@ -19,10 +19,13 @@ export interface BilletageInput {
   theoretical: number;
   reason: string | null;
   lines: BilletageLineRecord[];
-  day?: string | null;
+  day: string;
 }
 export function listBilletages(): Promise<BilletageRecord[]> {
   return ipcInvoke<BilletageRecord[]>('billetage', { method: 'list' });
+}
+export function listVerifiedDays(): Promise<string[]> {
+  return ipcInvoke<string[]>('billetage', { method: 'verified' });
 }
 export function submitBilletage(input: BilletageInput): Promise<void> {
   return ipcInvoke<void>('billetage', {

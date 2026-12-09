@@ -17,13 +17,14 @@ use crate::models::data_transfer::{
     ImportWarning, PricingData, RemovedSummary, SourceBlueprint, SourceSummary, StockBackup, UserBlueprint, UsersData,
     UsersSummary, EXPORT_FORMAT, EXPORT_VERSION,
 };
+use crate::models::billetage::Billetage;
 use crate::models::order::{Order, OrderStatus};
 use crate::models::report::Report;
 use crate::models::setting::{AppMode, AppSettings};
 use crate::repositories::order_repository::OrderApi;
 use crate::repositories::{
-    account_repository, connection_repository, pricing_repository, report_repository,
-    setting_repository, stock_repository,
+    account_repository, billetage_repository, connection_repository, pricing_repository,
+    report_repository, setting_repository, stock_repository,
 };
 use crate::services::{auth_service, removed_service, setting_service};
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
@@ -145,6 +146,7 @@ fn business_data(app: &AppHandle) -> BusinessData {
             quantities: stock_repository::load(app).quantities,
         },
         reports: report_repository::load(app),
+        billetages: Some(billetage_repository::load(app)),
     }
 }
 fn source_blueprint(app: &AppHandle, username: &str) -> Option<SourceBlueprint> {
@@ -380,7 +382,11 @@ fn apply_business(app: &AppHandle, business: &BusinessData) -> Result<(), String
     let mut stock = stock_repository::load(app);
     stock.quantities = business.stock.quantities.clone();
     stock_repository::save(app, &stock)?;
-    report_repository::save(app, &business.reports)
+    report_repository::save(app, &business.reports)?;
+    match &business.billetages {
+        Some(billetages) => billetage_repository::save(app, billetages),
+        None => Ok(()),
+    }
 }
 fn merge_users(app: &AppHandle, users: &UsersData) -> Result<(), String> {
     let mut accounts = account_repository::load(app);
@@ -517,6 +523,29 @@ fn merge_reports(app: &AppHandle, incoming: &[Report]) -> Result<(), String> {
     }
     report_repository::save(app, &reports)
 }
+fn merge_billetages(app: &AppHandle, incoming: &[Billetage]) -> Result<(), String> {
+    let mut billetages = billetage_repository::load(app);
+    let known = billetages.len();
+    let mut next_id = next_free(1, billetages.iter().chain(incoming).map(|b| b.id));
+    for billetage in incoming {
+        let current = &billetages[..known];
+        let same = |b: &Billetage| {
+            b.id == billetage.id
+                && b.created_at == billetage.created_at
+                && b.cashier_username == billetage.cashier_username
+        };
+        if current.iter().any(|b| same(b)) {
+            continue;
+        }
+        let mut added = billetage.clone();
+        if current.iter().any(|b| b.id == billetage.id) {
+            added.id = next_id;
+            next_id += 1;
+        }
+        billetages.push(added);
+    }
+    billetage_repository::save(app, &billetages)
+}
 fn merge_business(app: &AppHandle, business: &BusinessData) -> Result<(), String> {
     let mut orders = OrderApi::load_orders(app);
     let mut next_order_id = next_free(
@@ -542,7 +571,11 @@ fn merge_business(app: &AppHandle, business: &BusinessData) -> Result<(), String
         }
     }
     stock_repository::save(app, &stock)?;
-    merge_reports(app, &business.reports)
+    merge_reports(app, &business.reports)?;
+    match &business.billetages {
+        Some(billetages) => merge_billetages(app, billetages),
+        None => Ok(()),
+    }
 }
 fn apply_package(
     app: &AppHandle,

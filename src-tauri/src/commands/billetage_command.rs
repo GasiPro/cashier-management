@@ -7,6 +7,7 @@ use tauri::State;
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum BilletageCommand {
     List,
+    Verified,
     Submit {
         cashier_username: String,
         theoretical: i64,
@@ -25,6 +26,10 @@ pub async fn billetage(
         BilletageCommand::List => Ok(serde_json::json!(billetage_service::list_billetages(
             &state.billetages
         ))),
+        BilletageCommand::Verified => Ok(serde_json::json!(billetage_service::verified_days(
+            &state.billetages,
+            &state.order_service.get_paid()
+        ))),
         BilletageCommand::Submit {
             cashier_username,
             theoretical,
@@ -35,6 +40,7 @@ pub async fn billetage(
             billetage_service::submit_billetage(
                 &app,
                 &state.billetages,
+                &state.order_service,
                 cashier_username,
                 theoretical,
                 reason,

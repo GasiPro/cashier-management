@@ -73,13 +73,14 @@ export interface ImportApplied {
   restart_required: boolean;
   removed: RemovedSummary;
 }
-export type HistoryCategory = 'connections' | 'accounts' | 'prices' | 'stock';
+export type HistoryCategory = 'connections' | 'accounts' | 'prices' | 'stock' | 'billetages';
 export interface HistorySummary {
   connections: number | null;
   accounts: number | null;
   price_history: number | null;
   price_log: number | null;
   stock: number | null;
+  billetages: number | null;
 }
 export interface HistoryExportPrepared {
   summary: HistorySummary;

@@ -16,6 +16,7 @@ import {
   sectionsByCounterOf,
 } from './report.calculator';
 import { translate } from '../../core/i18n/translate';
+import type { Period } from './report-period';
 export interface ReportExportInput {
   title: string;
   dateLabel: string;
@@ -28,6 +29,8 @@ export interface ReportExportInput {
   rejectedCount?: number;
   timeRange?: string;
   defaultFileName: string;
+  period?: Period;
+  day?: string;
 }
 export type ReportExportResult = 'saved' | 'cancelled' | 'dialog_failed' | 'save_failed';
 export async function exportReportXlsx(
