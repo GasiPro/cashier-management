@@ -65,6 +65,9 @@
               </p>
               <p class="text-xs text-gray-500 truncate">
                 {{ row.record.payload.title }} — <span class="capitalize">{{ row.record.payload.dateLabel }}</span>
+                @if (row.record.payload.afterClose) {
+                <span class="ml-1 text-[10px] font-semibold text-violet-700 bg-violet-50 border border-violet-200 rounded-full px-1.5 py-0.5">{{ 'Après clôture' | t }}</span>
+                }
               </p>
               <p class="text-xs text-gray-400 mt-0.5 truncate">
                 {{ 'Par' | t }} <span class="font-medium text-gray-600">{{ row.record.cashier_username | removedUser }}</span>{{ ', le {created_at} à {created_at2}' | t: { created_at: (row.record.created_at | clockDate), created_at2: (row.record.created_at | time) } }}
@@ -145,4 +148,48 @@
     </ul>
     }
   </section>
+  @if (countRows().length > 0) {
+  <section aria-labelledby="counts-heading" class="mt-4 bg-white border border-gray-200 rounded-xl p-5 sm:p-6">
+    <h2 id="counts-heading" class="text-base font-semibold text-[#1A1A1A]">{{ 'Clôtures' | t }}</h2>
+    <p class="text-xs text-gray-400 mt-0.5 mb-4">{{ 'Billetages par jour.' | t }}</p>
+    <ul class="divide-y divide-gray-100 border border-gray-100 rounded-lg">
+      @for (row of countRows(); track row.record.id) {
+      <li class="px-3 py-3">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-sm font-semibold text-[#1A1A1A] capitalize">{{ row.dayLabel }}</p>
+            <div class="mt-1 flex flex-wrap items-center gap-1">
+              <span class="text-[10px] font-semibold text-violet-700 bg-violet-50 border border-violet-200 rounded-full px-1.5 py-0.5">{{ row.kindLabel }}</span>
+              @if (row.record.closed_at) {
+              <span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">{{ 'Clôturé' | t }}</span>
+              }
+              <span class="text-[10px] font-semibold border rounded-full px-1.5 py-0.5"
+                [class]="row.record.superseded ? 'text-gray-500 bg-gray-50 border-gray-200' : 'text-sky-700 bg-sky-50 border-sky-200'">{{ (row.record.superseded ? 'Remplacé' : 'Actuel') | t }}</span>
+              @if (row.reportLabel) {
+              <span class="font-mono text-[10px] text-gray-400">{{ row.reportLabel }}</span>
+              }
+            </div>
+            <p class="text-xs text-gray-400 mt-1 truncate">
+              {{ 'Par' | t }} <span class="font-medium text-gray-600">{{ row.record.cashier_username | removedUser }}</span>{{ ', le {created_at} à {created_at2}' | t: { created_at: (row.record.created_at | clockDate), created_at2: (row.record.created_at | time) } }}
+            </p>
+          </div>
+          <div class="text-right flex-shrink-0">
+            <p class="text-sm font-bold tabular-nums" [class]="gapClass(row.record.gap)">{{ row.record.gap > 0 ? '+' : '' }}{{ row.record.gap | money }}</p>
+            <p class="text-[11px] text-gray-400 tabular-nums">{{ row.record.physical | money }} / {{ row.record.theoretical | money }}</p>
+          </div>
+        </div>
+        @if (row.record.reason) {
+        <p class="mt-2 text-xs"><span class="text-gray-500">{{ 'Motif' | t }} :</span> <span class="text-[#1A1A1A] break-words">{{ row.record.reason }}</span></p>
+        }
+        @if (row.record.recount_reason) {
+        <p class="mt-1 text-xs"><span class="text-gray-500">{{ 'Motif du recomptage' | t }} :</span> <span class="text-[#1A1A1A] break-words">{{ row.record.recount_reason }}</span></p>
+        }
+        @if (row.afterCloseTotal !== null) {
+        <p class="mt-1 text-xs text-gray-500">{{ 'Ventes après clôture' | t }} : <span class="font-semibold tabular-nums text-[#1A1A1A]">{{ row.afterCloseTotal | money }}</span></p>
+        }
+      </li>
+      }
+    </ul>
+  </section>
+  }
 </div>

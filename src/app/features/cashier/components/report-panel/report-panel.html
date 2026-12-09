@@ -29,6 +29,15 @@
               {{ 'Non vérifié' | t }}
             </span>
             }
+            @if (!archiveMode() || archiveDay()) {
+            @if (afterCloseView()) {
+            <span class="inline-flex items-center text-[11px] font-semibold text-violet-700 bg-violet-50
+                         border border-violet-200 rounded-full px-2 py-0.5">{{ 'Après clôture' | t }}</span>
+            } @else if (closedIdle()) {
+            <span class="inline-flex items-center text-[11px] font-semibold text-gray-600 bg-gray-50
+                         border border-gray-200 rounded-full px-2 py-0.5">{{ 'Clôturé' | t }}</span>
+            }
+            }
           </div>
           @if (!archiveMode() || archiveDay()) {
           <button (click)="toggleRapportDatePicker()" [attr.aria-pressed]="isRapportCustomPeriod()"
@@ -102,12 +111,12 @@
           }
           @if (!archiveMode() || archiveDay()) {
           <button (click)="exportRapportXlsx()"
-            [disabled]="exportingRapport() || !verified()"
+            [disabled]="exportingRapport() || !verified() || closedIdle()"
             [attr.aria-busy]="exportingRapport()"
             class="text-gray-400 hover:text-[#1E3A5F] p-1 disabled:opacity-50 disabled:cursor-not-allowed
                    focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A5F] rounded"
             [attr.aria-label]="exportingRapport() ? ('Export du rapport en cours' | t) : ('Exporter le rapport en Excel' | t)"
-            [attr.title]="exportingRapport() ? ('Export en cours…' | t) : verified() ? ('Exporter en Excel (.xlsx)' | t) : ('Billetage requis pour exporter' | t)">
+            [attr.title]="exportingRapport() ? ('Export en cours…' | t) : closedIdle() ? ('Jour clôturé' | t) : verified() ? ('Exporter en Excel (.xlsx)' | t) : ('Billetage requis pour exporter' | t)">
             @if (exportingRapport()) {
             <svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -196,7 +205,7 @@
                focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A5F]">
         <span class="min-w-0">
           <span class="block text-sm font-semibold text-[#1A1A1A] capitalize">{{ entry.label }}</span>
-          <span class="block text-xs text-gray-400 tabular-nums">{{ entry.count }} {{ 'Transactions' | t }} · {{ entry.revenue | money }}</span>
+          <span class="block text-xs text-gray-400 tabular-nums">{{ entry.count }} {{ 'Transactions' | t }} · {{ entry.revenue | money }}@if (entry.afterClose) { · {{ 'Après clôture' | t }}}</span>
         </span>
         @if (entry.verified) {
         <span role="status" class="inline-flex items-center text-[11px] font-semibold text-emerald-700 bg-emerald-50

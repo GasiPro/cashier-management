@@ -31,6 +31,7 @@ export interface ReportExportInput {
   defaultFileName: string;
   period?: Period;
   day?: string;
+  afterClose?: boolean;
 }
 export type ReportExportResult = 'saved' | 'cancelled' | 'dialog_failed' | 'save_failed';
 export async function exportReportXlsx(
@@ -49,6 +50,7 @@ export async function exportReportXlsx(
   const revenue = revenueOf(orders);
   pushRow([input.title]);
   pushRow([input.dateLabel]);
+  if (input.afterClose) pushRow([translate('Ventes après clôture')]);
   if (input.counterLabel) {
     pushRow([translate('Comptoir : {counterLabel}', { counterLabel: input.counterLabel })]);
   }

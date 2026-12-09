@@ -1,10 +1,11 @@
 import { Component, OnDestroy, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { currentDayIso, dayOfIso } from '../../../../core/display/datetime-settings';
+import { currentDayIso } from '../../../../core/display/datetime-settings';
 import { OrderStore } from '../../../../data/order/order.store';
 import { DenominationStore } from '../../../../data/pricing/denomination.store';
-import { BilletageRecord, listBilletages, listVerifiedDays, submitBilletage } from '../../../../data/report/billetage.api';
+import { BilletageKind, BilletageRecord, listBilletages, listVerifiedDays, submitBilletage } from '../../../../data/report/billetage.api';
 import { BilletageStore } from '../../../../data/report/billetage.store';
+import { DayCloseStore, afterCloseCounted, recordDay } from '../../../../data/report/day-close.store';
 import { reportDateLabel } from '../../../../data/report/report-period';
 import { revenueOf } from '../../../../data/report/report.calculator';
 import { listReports } from '../../../../data/report/report.api';
@@ -26,6 +27,7 @@ interface BilletageLine {
 interface FormState {
   lines: BilletageLine[];
   reason: string;
+  recountReason: string;
   confirming: boolean;
   done: boolean;
   frozen: number | null;
@@ -35,6 +37,7 @@ interface PastDay {
   label: string;
   revenue: number;
   verified: boolean;
+  afterClose: boolean;
 }
 const MAX_COUNT = 1_000_000;
 @Component({
@@ -50,8 +53,11 @@ export class Billetage implements OnDestroy {
   private readonly denominations = inject(DenominationStore);
   private readonly billetageStore = inject(BilletageStore);
   private readonly orders = inject(OrderStore);
+  private readonly closeStore = inject(DayCloseStore);
   lines = signal<BilletageLine[]>([]);
   reason = signal('');
+  recountReason = signal('');
+  recounting = signal(false);
   confirming = signal(false);
   done = signal(false);
   saving = signal(false);
@@ -75,22 +81,44 @@ export class Billetage implements OnDestroy {
     if (!this.daysLoaded()) return [];
     return [...unexportedPastDays(this.orders.paidOrders(), this.exportedIds()).entries()]
       .sort((a, b) => b[0].localeCompare(a[0]))
-      .map(([day]) => ({
-        day,
-        label: reportDateLabel('jour', day, { start: day, end: day }),
-        revenue: revenueOf(paidOrdersOfDay(this.orders.paidOrders(), day)),
-        verified: this.verifiedDays().has(day),
-      }));
+      .map(([day]) => {
+        const close = this.closeStore.closeOf(day);
+        return {
+          day,
+          label: reportDateLabel('jour', day, { start: day, end: day }),
+          revenue: close ? close.pending_total : revenueOf(paidOrdersOfDay(this.orders.paidOrders(), day)),
+          verified: close ? afterCloseCounted(this.records(), close) : this.verifiedDays().has(day),
+          afterClose: !!close,
+        };
+      });
   });
-  private readonly base = computed(
-    () => this.billetageStore.target()?.theoretical ?? this.theoretical(),
+  readonly dayIso = computed(() => this.targetDay() ?? currentDayIso());
+  /** Jour clôturé : sa caisse théorique est figée, les ventes suivantes sont comptées à part. */
+  readonly close = computed(() => this.closeStore.closeOf(this.dayIso()));
+  private readonly afterPending = computed(() => (this.close()?.pending_total ?? 0) > 0);
+  readonly afterCloseMode = computed(() => this.afterPending() && !this.recounting());
+  readonly canRecount = computed(() => !!this.close() && !this.afterPending() && this.done() && !this.recounting());
+  private readonly kind = computed<BilletageKind | undefined>(() =>
+    this.close() ? (this.afterCloseMode() ? 'after_close' : 'recount') : undefined,
   );
+  readonly needsRecountReason = computed(
+    () => this.daysLoaded() && this.records().some((b) => recordDay(b) === this.dayIso()),
+  );
+  private readonly base = computed(() => {
+    const close = this.close();
+    if (close) return this.afterCloseMode() ? close.pending_total : close.theoretical;
+    return this.billetageStore.target()?.theoretical ?? this.theoretical();
+  });
   readonly available = computed(() => [...this.denominations.values()].sort((a, b) => b - a));
   readonly sortedLines = computed(() => [...this.lines()].sort((a, b) => b.value - a.value));
   readonly reference = computed(() => this.frozen() ?? this.base());
   readonly physical = computed(() => this.lines().reduce((sum, l) => sum + l.value * l.count, 0));
   readonly gap = computed(() => this.physical() - this.reference());
-  readonly canConfirm = computed(() => this.gap() === 0 || this.reason().trim().length > 0);
+  readonly canConfirm = computed(
+    () =>
+      (this.gap() === 0 || this.reason().trim().length > 0) &&
+      (!this.needsRecountReason() || this.recountReason().trim().length > 0),
+  );
   readonly gapClass = computed(() => {
     const gap = this.gap();
     if (gap === 0) return 'text-emerald-700';
@@ -108,45 +136,57 @@ export class Billetage implements OnDestroy {
       untracked(() => {
         if (key !== this.currentKey) this.switchTo(key);
         if (this.done() && base !== this.frozen()) this.invalidate();
+        this.restoreCurrent();
       });
     });
     effect(() => {
       this.billetageStore.submitted();
       this.orders.paidOrders();
+      this.closeStore.closes();
       untracked(() => void this.loadDays());
     });
     effect(() => {
-      const records = this.records();
-      const verified = this.verifiedDays();
+      this.records();
+      this.verifiedDays();
+      this.closeStore.closes();
       if (!this.daysLoaded()) return;
-      untracked(() => this.restoreToday(records, verified));
+      untracked(() => this.restoreCurrent());
     });
   }
-  /** Après rechargement : le billetage du jour, vérifié par le backend, est restauré. */
-  private restoreToday(records: BilletageRecord[], verified: Set<string>): void {
-    const today = currentDayIso();
-    if (!verified.has(today)) return;
-    const record = records.find((b) => (b.day ?? dayOfIso(b.created_at)) === today);
-    if (!record) return;
-    const viewing = this.currentKey === '';
-    if (viewing ? this.done() : this.saved.get('')?.done) return;
-    const state: FormState = {
+  /** Le billetage du jour affiché, vérifié par le backend, est restauré (après rechargement ou changement de jour). */
+  private snapshot(day: string): FormState | null {
+    const close = this.closeStore.closeOf(day);
+    const pick = (keep: (b: BilletageRecord) => boolean) =>
+      this.records().find((b) => recordDay(b) === day && !b.superseded && keep(b));
+    let record: BilletageRecord | undefined;
+    if (close && close.pending_total > 0) {
+      record = pick(
+        (b) => b.kind === 'after_close' && b.report_id === null && b.theoretical === close.pending_total,
+      );
+    } else if (close || this.verifiedDays().has(day)) {
+      record = pick((b) => b.kind !== 'after_close');
+    }
+    if (!record) return null;
+    return {
       lines: record.lines.map((l) => ({ ...l })),
       reason: record.reason ?? '',
+      recountReason: record.recount_reason ?? '',
       confirming: false,
       done: true,
       frozen: record.theoretical,
     };
-    if (viewing) {
-      this.lines.set(state.lines);
-      this.reason.set(state.reason);
-      this.confirming.set(false);
-      this.done.set(true);
-      this.frozen.set(state.frozen);
-    } else {
-      this.saved.set('', state);
-    }
-    this.billetageStore.verified.set(true);
+  }
+  private restoreCurrent(): void {
+    if (!this.daysLoaded() || this.done() || this.recounting() || this.lines().length > 0) return;
+    const state = this.snapshot(this.dayIso());
+    if (!state) return;
+    this.lines.set(state.lines);
+    this.reason.set(state.reason);
+    this.recountReason.set(state.recountReason);
+    this.confirming.set(false);
+    this.done.set(true);
+    this.frozen.set(state.frozen);
+    this.setVerified(true);
   }
   private async loadDays(): Promise<void> {
     try {
@@ -175,16 +215,6 @@ export class Billetage implements OnDestroy {
     if (!entry) {
       this.billetageStore.target.set(null);
       return;
-    }
-    const record = this.records().find((b) => (b.day ?? dayOfIso(b.created_at)) === entry.day);
-    if (entry.verified && record) {
-      this.saved.set(entry.day, {
-        lines: record.lines.map((l) => ({ ...l })),
-        reason: record.reason ?? '',
-        confirming: false,
-        done: true,
-        frozen: record.theoretical,
-      });
     }
     this.billetageStore.target.set({ day: entry.day, theoretical: entry.revenue });
   }
@@ -216,15 +246,39 @@ export class Billetage implements OnDestroy {
     if (this.done()) return;
     this.lines.set([]);
     this.reason.set('');
+    this.recountReason.set('');
     this.confirming.set(false);
     this.done.set(false);
     this.frozen.set(null);
     this.error.set('');
     this.setVerified(false);
   }
+  /** Jour clôturé : nouveau comptage de la clôture, comparé à sa caisse théorique figée. */
+  startRecount(): void {
+    if (!this.canRecount()) return;
+    this.recounting.set(true);
+    this.clearForm();
+  }
+  cancelRecount(): void {
+    this.recounting.set(false);
+    this.clearForm();
+    this.restoreCurrent();
+  }
+  private clearForm(): void {
+    this.lines.set([]);
+    this.reason.set('');
+    this.recountReason.set('');
+    this.confirming.set(false);
+    this.done.set(false);
+    this.frozen.set(null);
+    this.error.set('');
+  }
+  recountReasonChanged(event: Event): void {
+    this.recountReason.set((event.target as HTMLTextAreaElement).value);
+  }
   validate(): void {
     if (this.done()) return;
-    if (this.gap() === 0) {
+    if (this.gap() === 0 && !this.needsRecountReason()) {
       void this.finish();
     } else {
       this.confirming.set(true);
@@ -239,6 +293,7 @@ export class Billetage implements OnDestroy {
     this.done.set(false);
     this.frozen.set(null);
     this.reason.set('');
+    this.recountReason.set('');
     this.setVerified(false);
   }
   /** Le jour d'archive est vérifié via les billetages enregistrés ; seul le billetage du jour utilise le signal. */
@@ -250,13 +305,16 @@ export class Billetage implements OnDestroy {
     this.saved.set(this.currentKey, {
       lines: this.lines(),
       reason: this.reason(),
+      recountReason: this.recountReason(),
       confirming: this.confirming(),
       done: this.done(),
       frozen: this.frozen(),
     });
     const next = this.saved.get(key);
+    this.recounting.set(false);
     this.lines.set(next?.lines ?? []);
     this.reason.set(next?.reason ?? '');
+    this.recountReason.set(next?.recountReason ?? '');
     this.confirming.set(next?.confirming ?? false);
     this.done.set(next?.done ?? false);
     this.frozen.set(next?.frozen ?? null);
@@ -275,6 +333,8 @@ export class Billetage implements OnDestroy {
         reason,
         lines: this.sortedLines().filter((l) => l.count > 0),
         day: this.currentKey || currentDayIso(),
+        recount_reason: this.needsRecountReason() ? this.recountReason().trim() : null,
+        kind: this.kind(),
       });
     } catch (e) {
       console.error('billetage_submit failed', e);
@@ -291,6 +351,7 @@ export class Billetage implements OnDestroy {
       reason,
     });
     this.frozen.set(this.reference());
+    this.recounting.set(false);
     this.confirming.set(false);
     this.done.set(true);
     this.setVerified(true);

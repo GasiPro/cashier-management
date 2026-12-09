@@ -1,6 +1,6 @@
 use crate::config::clock;
 use crate::models::account::{StoredAccount, UserType};
-use crate::models::billetage::Billetage;
+use crate::models::billetage::{Billetage, BilletageKind};
 use crate::models::connection::{ConnectionEvent, ConnectionHistoryEntry};
 use crate::models::data_transfer::{
     HistoryCategory, HistoryExportPrepared, HistorySummary, RemovedLinks,
@@ -72,15 +72,20 @@ const PRICE_LOG_HEADERS: [&str; 11] = [
     "Après",
     "Devise",
 ];
-const BILLETAGE_HEADERS: [&str; 9] = [
+const BILLETAGE_HEADERS: [&str; 14] = [
     "ID",
     "Date",
     "Caissier",
     "Jour",
+    "Type",
+    "Statut",
     "Théorique",
     "Physique",
     "Écart",
     "Motif",
+    "Motif du recomptage",
+    "Clôturé le",
+    "N° rapport",
     "Détail",
 ];
 const STOCK_HEADERS: [&str; 12] = [
@@ -401,7 +406,7 @@ fn stock_rows(
         })
         .collect()
 }
-fn billetage_rows(entries: &[Billetage], zone: &FixedOffset) -> Vec<Vec<Cell>> {
+fn billetage_rows(entries: &[Billetage], zone: &FixedOffset, l: &Labels) -> Vec<Vec<Cell>> {
     entries
         .iter()
         .map(|b| {
@@ -410,10 +415,28 @@ fn billetage_rows(entries: &[Billetage], zone: &FixedOffset) -> Vec<Vec<Cell>> {
                 text(when(&b.created_at, zone)),
                 text(b.cashier_username.as_str()),
                 text(billetage_service::counted_day(b).unwrap_or_default()),
+                text(l.t(match b.kind {
+                    BilletageKind::Count => "Comptage",
+                    BilletageKind::Recount => "Recomptage",
+                    BilletageKind::AfterClose => "Après clôture",
+                })),
+                text(l.t(if billetage_service::is_superseded(entries, b) {
+                    "Remplacé"
+                } else {
+                    "Actuel"
+                })),
                 number(b.theoretical),
                 number(b.physical),
                 number(b.gap),
                 text(b.reason.as_deref().unwrap_or_default()),
+                text(b.recount_reason.as_deref().unwrap_or_default()),
+                text(
+                    b.closed_at
+                        .as_deref()
+                        .map(|at| when(at, zone))
+                        .unwrap_or_default(),
+                ),
+                optional_number(b.report_id),
                 text(
                     b.lines
                         .iter()
@@ -570,7 +593,7 @@ pub fn prepare_export(
             &mut workbook,
             "Historique des billetages",
             &BILLETAGE_HEADERS,
-            &billetage_rows(&entries, &zone),
+            &billetage_rows(&entries, &zone, &l),
             &l,
         )
         .map_err(failed)?;

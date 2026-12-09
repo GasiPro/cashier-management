@@ -116,6 +116,13 @@
                 <span class="sr-only">{{ 'appliquée sur cette commande' | t }}</span>
               </span>
               }
+              @if (dayCloses.isGroupAfterClose(group)) {
+              <span class="inline-flex items-center gap-1 mb-1 text-[10px] font-semibold text-violet-700
+                           bg-violet-50 border border-violet-200 px-1.5 py-0.5 rounded-full"
+                    [attr.title]="'Vente après la clôture du jour' | t">
+                {{ 'Après clôture' | t }}
+              </span>
+              }
               <div class="flex items-center justify-between gap-2">
                 <p class="text-xs text-gray-400">{{ formatPaidTime(group) }}</p>
                 @if (group.counterUsername) {

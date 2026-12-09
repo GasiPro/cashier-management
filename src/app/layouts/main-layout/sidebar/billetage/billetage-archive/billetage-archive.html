@@ -15,6 +15,16 @@
         <span class="my-0.5 inline-block max-w-full truncate align-bottom rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5
                      text-[10px] font-semibold text-amber-700 capitalize">{{ 'Jour' | t }} · {{ pastDay }}</span>
         }
+        <span class="my-0.5 flex flex-wrap gap-1">
+          @if (kindLabel(record); as kind) {
+          <span class="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">{{ kind }}</span>
+          }
+          @if (record.closed_at) {
+          <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">{{ 'Clôturé' | t }}</span>
+          }
+          <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+            [class]="record.superseded ? 'border-gray-200 bg-gray-50 text-gray-500' : 'border-sky-200 bg-sky-50 text-sky-700'">{{ (record.superseded ? 'Remplacé' : 'Actuel') | t }}</span>
+        </span>
         <span class="block text-sm font-semibold text-[#1A1A1A] tabular-nums">{{ record.physical | money }}</span>
       </span>
       <span class="text-right">
@@ -48,6 +58,12 @@
       <div class="text-xs">
         <span class="text-gray-500">{{ 'Motif' | t }}</span>
         <p class="mt-0.5 text-[#1A1A1A] break-words selectable">{{ record.reason }}</p>
+      </div>
+      }
+      @if (record.recount_reason) {
+      <div class="text-xs">
+        <span class="text-gray-500">{{ 'Motif du recomptage' | t }}</span>
+        <p class="mt-0.5 text-[#1A1A1A] break-words selectable">{{ record.recount_reason }}</p>
       </div>
       }
       @if (record.lines.length > 0) {

@@ -1,14 +1,15 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { currentDayIso, dayOfIso } from '../../../../core/display/datetime-settings';
-import { errorMessage } from '../../../../core/error/error-messages';
-import { translate } from '../../../../core/i18n/translate';
-import { BilletageRecord, listBilletages } from '../../../../data/report/billetage.api';
-import { BilletageStore } from '../../../../data/report/billetage.store';
-import { reportDateLabel } from '../../../../data/report/report-period';
-import { DateTimeDayPipe } from '../../../../shared/pipes/date-time-day.pipe';
-import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
-import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
+import { currentDayIso } from '../../../../../core/display/datetime-settings';
+import { errorMessage } from '../../../../../core/error/error-messages';
+import { translate } from '../../../../../core/i18n/translate';
+import { BilletageRecord, listBilletages } from '../../../../../data/report/billetage.api';
+import { BilletageStore } from '../../../../../data/report/billetage.store';
+import { recordDay } from '../../../../../data/report/day-close.store';
+import { reportDateLabel } from '../../../../../data/report/report-period';
+import { DateTimeDayPipe } from '../../../../../shared/pipes/date-time-day.pipe';
+import { MoneyPipe } from '../../../../../shared/pipes/money.pipe';
+import { TranslatePipe } from '../../../../../shared/pipes/translate.pipe';
 @Component({
   selector: 'app-billetage-archive',
   standalone: true,
@@ -23,7 +24,7 @@ export class BilletageArchive implements OnInit {
     const all = this.all();
     if (!this.verified()) return all;
     const today = currentDayIso();
-    const current = all.findIndex((r) => (r.day ?? dayOfIso(r.created_at)) === today);
+    const current = all.findIndex((r) => recordDay(r) === today && r.kind !== 'after_close' && !r.superseded);
     return all.filter((_, i) => i !== current);
   });
   loading = signal(true);
@@ -41,6 +42,10 @@ export class BilletageArchive implements OnInit {
   }
   toggle(id: number): void {
     this.expandedId.update((current) => (current === id ? null : id));
+  }
+  kindLabel(record: BilletageRecord): string {
+    if (record.kind === 'recount') return translate('Recomptage');
+    return record.kind === 'after_close' ? translate('Après clôture') : '';
   }
   pastDayLabel(record: BilletageRecord): string {
     const day = record.day;

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { errorMessage } from '../../../core/error/error-messages';
 import * as orderApi from '../../../data/order/order.api';
 import { OrderStore } from '../../../data/order/order.store';
+import { DayCloseStore } from '../../../data/report/day-close.store';
 import { OrderGroup, OrderLine } from '../../../data/order/order.model';
 import { buildGroups, formatGroupId, getGroupItemsSummary } from '../../../data/order/order.utils';
 import { stockShortfallMessage } from '../../../data/stock/stock.model';
@@ -22,6 +23,7 @@ type SortKey = 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc';
 })
 export class OrdersPage implements OnDestroy {
   private readonly orderStore = inject(OrderStore);
+  readonly dayCloses = inject(DayCloseStore);
   readonly wsConnected = this.orderStore.wsConnected;
   orderStatusMessage = signal('');
   orderStatusIsError = signal(false);

@@ -5,8 +5,9 @@ import { OrderLine } from '../../../../data/order/order.model';
 import { ReportExportInput, exportReportXlsx } from '../../../../data/report/report-export';
 import { CurrencyStore } from '../../../../data/pricing/currency.store';
 import { RemovedStore } from '../../../../data/removed/removed.store';
-import { listVerifiedDays } from '../../../../data/report/billetage.api';
+import { BilletageRecord, listBilletages, listVerifiedDays } from '../../../../data/report/billetage.api';
 import { BilletageStore } from '../../../../data/report/billetage.store';
+import { DayCloseStore, afterCloseCounted } from '../../../../data/report/day-close.store';
 import { listReports, submitReport } from '../../../../data/report/report.api';
 import { exportedKeys, orderKey, paidOrdersOfDay, unexportedPastDays } from '../../../../data/report/report-archive';
 import {
@@ -28,6 +29,7 @@ import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { RemovedUserPipe } from '../../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
 import { translate } from '../../../../core/i18n/translate';
+import { errorMessage } from '../../../../core/error/error-messages';
 @Component({
   selector: 'app-report-panel',
   standalone: true,
@@ -38,12 +40,22 @@ export class ReportPanel implements OnDestroy {
   private readonly currencyStore = inject(CurrencyStore);
   private readonly removed = inject(RemovedStore);
   private readonly billetageStore = inject(BilletageStore);
+  private readonly closeStore = inject(DayCloseStore);
+  private readonly records = signal<BilletageRecord[]>([]);
   private readonly exportedIds = signal<Set<string>>(new Set());
   private readonly verifiedDays = signal<Set<string>>(new Set());
   private readonly archiveLoaded = signal(false);
   archiveMode = signal(false);
   archiveDay = signal<string | null>(null);
+  /** Jour clôturé : un rapport ne contient plus que les ventes après clôture, comptées à part. */
+  private readonly close = computed(() =>
+    this.rapportPeriod() === 'jour' ? this.closeStore.closeOf(this.rapportSelectedDate()) : undefined,
+  );
+  readonly afterCloseView = computed(() => (this.close()?.pending_total ?? 0) > 0);
+  readonly closedIdle = computed(() => !!this.close() && !this.afterCloseView());
   readonly verified = computed(() => {
+    const close = this.close();
+    if (close && this.afterCloseView()) return afterCloseCounted(this.records(), close);
     const day = this.rapportPeriod() === 'jour' ? this.rapportSelectedDate() : currentDayIso();
     return this.verifiedDays().has(day);
   });
@@ -63,9 +75,14 @@ export class ReportPanel implements OnDestroy {
   }
   private async loadArchiveData(): Promise<void> {
     try {
-      const [reports, verified] = await Promise.all([listReports(), listVerifiedDays()]);
+      const [reports, verified, records] = await Promise.all([
+        listReports(),
+        listVerifiedDays(),
+        listBilletages(),
+      ]);
       this.exportedIds.set(exportedKeys(reports));
       this.verifiedDays.set(new Set(verified));
+      this.records.set(records);
       this.archiveLoaded.set(true);
     } catch (e) {
       console.error('load archive data failed', e);
@@ -103,19 +120,23 @@ export class ReportPanel implements OnDestroy {
   );
   private rapportPaidOrders = computed(() => {
     const orders = reportCalc.paidOrdersInPeriod(this.paidOrders(), this.rapportPeriodBounds());
-    return this.archiveDay() ? orders.filter((o) => !this.exportedIds().has(orderKey(o))) : orders;
+    return this.archiveDay() || this.afterCloseView() ? orders.filter((o) => !this.exportedIds().has(orderKey(o))) : orders;
   });
   readonly archiveEntries = computed(() => {
     if (!this.archiveLoaded()) return [];
     return [...unexportedPastDays(this.paidOrders(), this.exportedIds()).entries()]
       .sort((a, b) => b[0].localeCompare(a[0]))
-      .map(([day, orders]) => ({
-        day,
-        label: reportDateLabel('jour', day, { start: day, end: day }),
-        count: reportCalc.clientsCountOf(orders),
-        revenue: reportCalc.revenueOf(paidOrdersOfDay(this.paidOrders(), day)),
-        verified: this.verifiedDays().has(day),
-      }));
+      .map(([day, orders]) => {
+        const close = this.closeStore.closeOf(day);
+        return {
+          day,
+          label: reportDateLabel('jour', day, { start: day, end: day }),
+          count: reportCalc.clientsCountOf(orders),
+          revenue: close ? close.pending_total : reportCalc.revenueOf(paidOrdersOfDay(this.paidOrders(), day)),
+          verified: close ? afterCloseCounted(this.records(), close) : this.verifiedDays().has(day),
+          afterClose: !!close,
+        };
+      });
   });
   rapportGroupsByUsername = computed(() => reportCalc.sectionsByCounterOf(this.rapportPaidOrders()));
   rapportByCounter = computed(() => reportCalc.byCounterOf(this.rapportPaidOrders()));
@@ -223,7 +244,7 @@ export class ReportPanel implements OnDestroy {
     this.showRapportDatePicker.set(false);
   }
   async exportRapportXlsx(): Promise<void> {
-    if (!this.verified()) return;
+    if (!this.verified() || this.closedIdle()) return;
     this.exportingRapport.set(true);
     try {
       const period = this.rapportPeriod();
@@ -237,6 +258,7 @@ export class ReportPanel implements OnDestroy {
         timeRange: period === 'jour' ? this.rapportTimeRange() : undefined,
         period,
         day: period === 'jour' ? this.rapportSelectedDate() : undefined,
+        afterClose: this.afterCloseView() ? true : undefined,
         defaultFileName: reportDefaultFileName(
           period,
           this.rapportSelectedDate(),
@@ -246,11 +268,13 @@ export class ReportPanel implements OnDestroy {
       const result = await exportReportXlsx(input, (username) => this.removed.markUser(username));
       if (result === 'saved') {
         this.notify.emit(translate('Rapport exporté avec succès !'));
-        if (await this.sendToAdmin(input)) {
+        const failure = await this.sendToAdmin(input);
+        if (failure === null) {
+          await this.closeStore.refresh();
           await this.loadArchiveData();
           if (this.archiveDay() && this.rapportPaidOrders().length === 0) this.openArchive();
         } else {
-          this.notify.emit(translate('Échec de l\'envoi du rapport à l\'administrateur.'));
+          this.notify.emit(failure);
         }
       } else if (result === 'dialog_failed') {
         this.notify.emit(translate('Échec de l\'export : impossible d\'ouvrir la boîte de dialogue.'));
@@ -264,13 +288,13 @@ export class ReportPanel implements OnDestroy {
       this.exportingRapport.set(false);
     }
   }
-  private async sendToAdmin(input: ReportExportInput): Promise<boolean> {
+  private async sendToAdmin(input: ReportExportInput): Promise<string | null> {
     try {
       await submitReport(input);
-      return true;
+      return null;
     } catch (e) {
       console.error('submit report failed', e);
-      return false;
+      return errorMessage(e, translate('Échec de l\'envoi du rapport à l\'administrateur.'));
     }
   }
 }

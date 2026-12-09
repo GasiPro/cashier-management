@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Output, input } from '@angular/core';
+import { Component, EventEmitter, Output, inject, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { OrderGroup } from '../../../../data/order/order.model';
 import {
@@ -9,6 +9,7 @@ import {
   groupHasDiscount,
   groupHasIncrease,
 } from '../../../../data/order/order.utils';
+import { DayCloseStore } from '../../../../data/report/day-close.store';
 import { HistoriqueDayGroup } from '../../cashier.store';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { RemovedUserPipe } from '../../../../shared/pipes/removed-name.pipe';
@@ -30,6 +31,7 @@ export class HistoryPanel {
   @Output() closed = new EventEmitter<void>();
   @Output() userFilterChange = new EventEmitter<string>();
   @Output() groupOpened = new EventEmitter<OrderGroup>();
+  readonly dayCloses = inject(DayCloseStore);
   readonly formatGroupId = formatGroupId;
   readonly formatPaidTime = formatPaidTime;
   readonly getGroupItemsSummary = getGroupItemsSummary;

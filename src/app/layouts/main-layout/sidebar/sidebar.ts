@@ -6,7 +6,7 @@ import { SessionStore } from '../../../core/auth/session.store';
 import { OrderStore } from '../../../data/order/order.store';
 import { DenominationStore } from '../../../data/pricing/denomination.store';
 import { Billetage, BilletageResult } from './billetage/billetage';
-import { BilletageArchive } from './billetage/billetage-archive';
+import { BilletageArchive } from './billetage/billetage-archive/billetage-archive';
 import { TranslatePipe } from '../../../shared/pipes/translate.pipe';
 export type ToolSlot = 'A' | 'B' | 'C';
 const SETTINGS_ROUTE = '/reglages';

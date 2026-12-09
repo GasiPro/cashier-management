@@ -1,7 +1,10 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { errorMessage } from '../../../core/error/error-messages';
+import { BilletageRecord, DayClose, listBilletages, listCloses } from '../../../data/report/billetage.api';
+import { recordDay } from '../../../data/report/day-close.store';
 import { exportReportXlsx } from '../../../data/report/report-export';
+import { reportDateLabel } from '../../../data/report/report-period';
 import {
   averageBasketOf,
   byCounterOf,
@@ -27,9 +30,20 @@ interface ReportRow {
   items: number;
   counters: string;
 }
+interface CountRow {
+  record: BilletageRecord;
+  dayLabel: string;
+  kindLabel: string;
+  reportLabel: string;
+  afterCloseTotal: number | null;
+}
 interface Notice {
   message: string;
   error: boolean;
+}
+function gapClass(gap: number): string {
+  if (gap === 0) return 'text-emerald-700';
+  return gap > 0 ? 'text-amber-700' : 'text-red-700';
 }
 const NOTICE_DURATION_MS = 3000;
 const COPIED_DURATION_MS = 1500;
@@ -63,6 +77,22 @@ export class ReportsPage implements OnInit, OnDestroy {
   readonly downloadingId = signal<number | null>(null);
   readonly notice = signal<Notice | null>(null);
   readonly rows = computed<ReportRow[]>(() => this.reports().map(toRow));
+  private readonly billetages = signal<BilletageRecord[]>([]);
+  private readonly closes = signal<DayClose[]>([]);
+  readonly countRows = computed<CountRow[]>(() =>
+    this.billetages().map((record) => {
+      const day = recordDay(record);
+      const close = record.closed_at ? this.closes().find((c) => c.day === day) : undefined;
+      return {
+        record,
+        dayLabel: reportDateLabel('jour', day, { start: day, end: day }),
+        kindLabel: record.kind === 'recount' ? translate('Recomptage') : record.kind === 'after_close' ? translate('Après clôture') : translate('Comptage'),
+        reportLabel: record.report_id === null ? '' : formatReportId(record.report_id),
+        afterCloseTotal: close && close.after_close.length > 0 ? close.after_close_total : null,
+      };
+    }),
+  );
+  readonly gapClass = gapClass;
   private copiedTimer?: ReturnType<typeof setTimeout>;
   private noticeTimer?: ReturnType<typeof setTimeout>;
   ngOnInit(): void {
@@ -77,11 +107,21 @@ export class ReportsPage implements OnInit, OnDestroy {
     this.loadError.set('');
     try {
       this.reports.set(await listReports());
+      await this.loadCounts();
     } catch (e) {
       console.error('list reports failed', e);
       this.loadError.set(errorMessage(e, translate('Impossible de charger les rapports.')));
     } finally {
       this.loading.set(false);
+    }
+  }
+  private async loadCounts(): Promise<void> {
+    try {
+      const [records, closes] = await Promise.all([listBilletages(), listCloses()]);
+      this.billetages.set(records);
+      this.closes.set(closes);
+    } catch (e) {
+      console.error('load billetages failed', e);
     }
   }
   toggle(id: number): void {

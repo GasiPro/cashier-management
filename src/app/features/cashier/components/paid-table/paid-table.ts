@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Output, input } from '@angular/core';
+import { Component, EventEmitter, Output, inject, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { OrderGroup } from '../../../../data/order/order.model';
 import {
@@ -8,6 +8,7 @@ import {
   groupHasDiscount,
   groupHasIncrease,
 } from '../../../../data/order/order.utils';
+import { DayCloseStore } from '../../../../data/report/day-close.store';
 import { MoneyPipe } from '../../../../shared/pipes/money.pipe';
 import { RemovedUserPipe } from '../../../../shared/pipes/removed-name.pipe';
 import { TranslatePipe } from '../../../../shared/pipes/translate.pipe';
@@ -22,6 +23,7 @@ export class PaidTable {
   groups = input.required<OrderGroup[]>();
   totalCount = input.required<number>();
   @Output() opened = new EventEmitter<OrderGroup>();
+  readonly dayCloses = inject(DayCloseStore);
   readonly formatGroupId = formatGroupId;
   readonly formatPaidLabel = formatPaidLabel;
   readonly getGroupItemsSummary = getGroupItemsSummary;

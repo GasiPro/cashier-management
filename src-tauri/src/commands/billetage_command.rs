@@ -1,5 +1,5 @@
 use crate::app::AppState;
-use crate::models::billetage::BilletageLine;
+use crate::models::billetage::{BilletageKind, BilletageLine};
 use crate::services::billetage_service;
 use serde::Deserialize;
 use tauri::State;
@@ -8,10 +8,13 @@ use tauri::State;
 pub enum BilletageCommand {
     List,
     Verified,
+    Closes,
     Submit {
         cashier_username: String,
         theoretical: i64,
         reason: Option<String>,
+        recount_reason: Option<String>,
+        kind: Option<BilletageKind>,
         lines: Vec<BilletageLine>,
         day: Option<String>,
     },
@@ -30,20 +33,30 @@ pub async fn billetage(
             &state.billetages,
             &state.order_service.get_paid()
         ))),
+        BilletageCommand::Closes => Ok(serde_json::json!(billetage_service::closes(
+            &state.billetages,
+            &state.reports,
+            &state.order_service.get_paid()
+        ))),
         BilletageCommand::Submit {
             cashier_username,
             theoretical,
             reason,
+            recount_reason,
+            kind,
             lines,
             day,
         } => {
             billetage_service::submit_billetage(
                 &app,
                 &state.billetages,
+                &state.reports,
                 &state.order_service,
                 cashier_username,
                 theoretical,
                 reason,
+                recount_reason,
+                kind,
                 lines,
                 day,
             )?;
