@@ -8,6 +8,7 @@ import { DayCloseStore, afterCloseCounted } from '../../../data/report/day-close
 import { BilletageRecord, listBilletages, listVerifiedDays } from '../../../data/report/billetage.api';
 import { BilletageStore } from '../../../data/report/billetage.store';
 import { listReports } from '../../../data/report/report.api';
+import { timeRangeOf } from '../../../data/report/report.calculator';
 import { exportedKeys, orderKey } from '../../../data/report/report-archive';
 import { OrderGroup, OrderLine } from '../../../data/order/order.model';
 import { buildGroups, formatGroupId, getGroupItemsSummary } from '../../../data/order/order.utils';
@@ -127,6 +128,7 @@ export class OrdersPage implements OnDestroy {
       .filter((g) => g.status === 'PAYE')
       .reduce((sum, g) => sum + g.totalAmount, 0),
   );
+  readonly timeRange = computed(() => timeRangeOf(this.groups().flatMap((g) => g.lines)));
   statusFilter = signal<StatusFilter>('all');
   searchTerm = signal('');
   sortKey = signal<SortKey>('date-desc');

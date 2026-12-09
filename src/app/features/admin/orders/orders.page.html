@@ -60,6 +60,12 @@
         <p class="text-lg font-semibold text-[#1E3A5F] tabular-nums mt-0.5">{{ totalRevenue() | money }}</p>
       </div>
     </div>
+    @if (timeRange()) {
+    <div class="mt-3 flex items-center justify-between gap-3 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5">
+      <span id="orders-time-range-label" class="text-[11px] text-gray-400 uppercase tracking-wide">{{ 'Plage horaire' | t }}</span>
+      <span class="text-sm font-semibold text-[#1A1A1A] tabular-nums" aria-labelledby="orders-time-range-label">{{ timeRange() }}</span>
+    </div>
+    }
     <div class="mt-5 relative">
       <svg class="w-4 h-4 text-gray-300 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
         fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">

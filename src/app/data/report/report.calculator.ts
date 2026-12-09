@@ -1,6 +1,6 @@
 import { OrderLine } from '../order/order.model';
 import { isLineDiscounted, isLineIncreased } from '../order/order.utils';
-import { dayOfIso, localeTime } from '../../core/display/datetime-settings';
+import { dayOfIso, localeDate, localeTime } from '../../core/display/datetime-settings';
 import { isWithinPeriod, PeriodBounds } from './report-period';
 import { translate } from '../../core/i18n/translate';
 import { activeLocale } from '../../core/i18n/locale';
@@ -112,9 +112,17 @@ export function ordersDateBounds(orders: OrderLine[], fallback: PeriodBounds): P
 }
 export function timeRangeOf(orders: OrderLine[]): string {
   if (orders.length === 0) return '';
-  const timestamps = orders.map((o) => new Date(o.paid_at as string).getTime()).sort((a, b) => a - b);
-  const format = (t: number) => localeTime(t);
-  return `${format(timestamps[0])} – ${format(timestamps[timestamps.length - 1])}`;
+  const timestamps = orders
+    .map((o) => new Date(o.created_at || (o.paid_at as string)).getTime())
+    .filter((t) => !Number.isNaN(t))
+    .sort((a, b) => a - b);
+  if (timestamps.length === 0) return '';
+  const first = timestamps[0];
+  const last = timestamps[timestamps.length - 1];
+  const sameDay = dayOfIso(new Date(first)) === dayOfIso(new Date(last));
+  const format = (t: number) =>
+    sameDay ? localeTime(t) : `${localeDate(t, { day: '2-digit', month: '2-digit' })} ${localeTime(t)}`;
+  return `${format(first)} – ${format(last)}`;
 }
 export function adjustmentsSummaryOf(orders: OrderLine[]): AdjustmentsSummary {
   let discountCount = 0;

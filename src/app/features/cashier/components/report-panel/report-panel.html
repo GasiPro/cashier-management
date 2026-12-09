@@ -205,7 +205,7 @@
                focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A5F]">
         <span class="min-w-0">
           <span class="block text-sm font-semibold text-[#1A1A1A] capitalize">{{ entry.label }}</span>
-          <span class="block text-xs text-gray-400 tabular-nums">{{ entry.count }} {{ 'Transactions' | t }} · {{ entry.revenue | money }}@if (entry.afterClose) { · {{ 'Après clôture' | t }}}</span>
+          <span class="block text-xs text-gray-400 tabular-nums">{{ entry.count }} {{ 'Transactions' | t }} · {{ entry.revenue | money }}@if (entry.timeRange) { · {{ entry.timeRange }}}@if (entry.afterClose) { · {{ 'Après clôture' | t }}}</span>
         </span>
         @if (entry.verified) {
         <span role="status" class="inline-flex items-center text-[11px] font-semibold text-emerald-700 bg-emerald-50
@@ -255,11 +255,11 @@
           <p class="text-lg font-semibold text-[#1A1A1A] tabular-nums">{{ pendingCount() }}</p>
         </div>
       </div>
-      @if (rapportPeriod() === 'jour') {
+      @if (rapportPeriod() === 'jour' || rapportTimeRange()) {
       <div class="flex justify-between items-center py-3 border-b border-gray-100 mb-1">
         <span id="rapport-time-range-label" class="text-sm text-gray-600">{{ 'Plage horaire' | t }}</span>
         <span class="font-semibold tabular-nums text-[#1A1A1A]" aria-labelledby="rapport-time-range-label"
-          aria-live="polite" [attr.title]="'De la première à la dernière commande encaissée ce jour-là' | t">
+          aria-live="polite">
           {{ rapportTimeRange() || ('Toute la journée' | t) }}
         </span>
       </div>

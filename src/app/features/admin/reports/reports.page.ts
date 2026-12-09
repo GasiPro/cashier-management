@@ -11,6 +11,7 @@ import {
   clientsCountOf,
   itemsCountOf,
   revenueOf,
+  timeRangeOf,
 } from '../../../data/report/report.calculator';
 import { listReports } from '../../../data/report/report.api';
 import { ReportRecord, formatReportId } from '../../../data/report/report.model';
@@ -29,6 +30,7 @@ interface ReportRow {
   averageBasket: number;
   items: number;
   counters: string;
+  timeRange: string;
 }
 interface CountRow {
   record: BilletageRecord;
@@ -59,6 +61,7 @@ function toRow(record: ReportRecord): ReportRow {
     counters: byCounterOf(orders)
       .map((counter) => counter.username)
       .join(', '),
+    timeRange: timeRangeOf(orders),
   };
 }
 @Component({

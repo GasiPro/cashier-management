@@ -113,6 +113,11 @@
               <p class="text-sm font-semibold text-[#1A1A1A] tabular-nums mt-0.5">{{ row.items }}</p>
             </div>
           </div>
+          @if (row.timeRange) {
+          <p class="mt-3 text-xs text-gray-400">
+            {{ 'Plage horaire' | t }} : <span class="text-gray-600 tabular-nums">{{ row.timeRange }}</span>
+          </p>
+          }
           <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
             <p class="text-xs text-gray-400 min-w-0">
               {{ 'Comptoirs :' | t }}

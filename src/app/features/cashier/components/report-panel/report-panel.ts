@@ -47,7 +47,6 @@ export class ReportPanel implements OnDestroy {
   private readonly archiveLoaded = signal(false);
   archiveMode = signal(false);
   archiveDay = signal<string | null>(null);
-  /** Jour clôturé : un rapport ne contient plus que les ventes après clôture, comptées à part. */
   private readonly close = computed(() =>
     this.rapportPeriod() === 'jour' ? this.closeStore.closeOf(this.rapportSelectedDate()) : undefined,
   );
@@ -132,6 +131,7 @@ export class ReportPanel implements OnDestroy {
           day,
           label: reportDateLabel('jour', day, { start: day, end: day }),
           count: reportCalc.clientsCountOf(orders),
+          timeRange: reportCalc.timeRangeOf(orders),
           revenue: close ? close.pending_total : reportCalc.revenueOf(paidOrdersOfDay(this.paidOrders(), day)),
           verified: close ? afterCloseCounted(this.records(), close) : this.verifiedDays().has(day),
           afterClose: !!close,
@@ -255,7 +255,7 @@ export class ReportPanel implements OnDestroy {
         orders: this.rapportPaidOrders(),
         trend: this.rapportRevenueTrend(),
         comparisonLabel: this.rapportComparisonLabel(),
-        timeRange: period === 'jour' ? this.rapportTimeRange() : undefined,
+        timeRange: this.rapportTimeRange() || undefined,
         period,
         day: period === 'jour' ? this.rapportSelectedDate() : undefined,
         afterClose: this.afterCloseView() ? true : undefined,
