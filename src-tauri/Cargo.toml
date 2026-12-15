@@ -16,6 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.6.3", features = [] }
+thunk-rs = { version = "0.3", default-features = false, features = ["win7", "lib", "subsystem_windows"] }
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }

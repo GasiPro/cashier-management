@@ -1,0 +1,5 @@
+LIBRARY combase.dll
+EXPORTS
+    CoCreateFreeThreadedMarshaler=ole32.CoCreateFreeThreadedMarshaler
+    CoTaskMemAlloc=ole32.CoTaskMemAlloc
+    CoTaskMemFree=ole32.CoTaskMemFree

@@ -61,19 +61,18 @@ fn normalize_mac(mac: &str) -> String {
 }
 #[cfg(windows)]
 fn board_uuid_and_mac() -> Result<(String, String), String> {
-    const SCRIPT: &str = "(Get-CimInstance Win32_ComputerSystemProduct).UUID; \
-        $a = Get-CimInstance Win32_NetworkAdapter | Where-Object { $_.MACAddress }; \
-        $p = $a | Where-Object { $_.PNPDeviceID -like 'PCI*' }; \
-        if (-not $p) { $p = $a | Where-Object { $_.PhysicalAdapter } }; \
-        $p | ForEach-Object { $_.MACAddress } | Sort-Object | Select-Object -First 1";
+    const SCRIPT: &str = "$u = (Get-WmiObject Win32_ComputerSystemProduct | Select-Object -First 1).UUID; \
+        $a = @(Get-WmiObject Win32_NetworkAdapter | Where-Object { $_.MACAddress }); \
+        $p = @($a | Where-Object { $_.PNPDeviceID -like 'PCI*' }); \
+        if ($p.Count -eq 0) { $p = @($a | Where-Object { $_.PhysicalAdapter }) }; \
+        $m = $p | ForEach-Object { $_.MACAddress } | Sort-Object | Select-Object -First 1; \
+        $u + '|' + $m";
     let output = run(
         "powershell.exe",
         &["-NoProfile", "-NonInteractive", "-Command", SCRIPT],
     )?;
-    let mut lines = output.lines().map(str::trim).filter(|l| !l.is_empty());
-    let uuid = lines.next().unwrap_or_default();
-    let mac = lines.next().unwrap_or_default();
-    Ok((uuid.to_uppercase(), normalize_mac(mac)))
+    let (uuid, mac) = output.trim().split_once('|').unwrap_or_default();
+    Ok((uuid.trim().to_uppercase(), normalize_mac(mac)))
 }
 #[cfg(target_os = "linux")]
 fn board_uuid_and_mac() -> Result<(String, String), String> {
@@ -163,7 +162,7 @@ fn fingerprint() -> Result<String, String> {
         return Ok(value.clone());
     }
     let (uuid, mac) = board_uuid_and_mac()?;
-    if uuid.is_empty() || mac.is_empty() {
+    if uuid.is_empty() && mac.is_empty() {
         return Err("Stockage sécurisé indisponible sur cet ordinateur.".to_string());
     }
     let value = format!("gasipro|{uuid}|{mac}|{}", cpu_id());
