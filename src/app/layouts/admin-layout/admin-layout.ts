@@ -4,6 +4,7 @@ import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router
 import { filter, Subscription } from 'rxjs';
 import { getLocalWsUrl } from '../../data/device/device.api';
 import { getStoredDisplayName, getStoredUsername } from '../../core/storage/local-storage';
+import { SessionStore } from '../../core/auth/session.store';
 import { WsRegistration } from '../../core/auth/ws-registration';
 import { WsClient } from '../../core/realtime/ws-client';
 import { WsMessage } from '../../core/realtime/ws-protocol';
@@ -59,11 +60,15 @@ export class AdminLayout implements OnInit, OnDestroy {
   /** Set once the server has sent anything other than a registration failure. */
   private approved = false;
   private destroyed = false;
+  /** True when entered from the cashier settings: the live cashier socket is reused, never re-registered or closed here. */
+  readonly fromCashier: boolean;
   constructor(
     private router: Router,
     private ws: WsClient,
     private registration: WsRegistration,
+    private session: SessionStore,
   ) {
+    this.fromCashier = this.registration.isCashierRegistered();
     this.currentUrl.set(this.router.url);
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
@@ -73,6 +78,7 @@ export class AdminLayout implements OnInit, OnDestroy {
       });
   }
   ngOnInit(): void {
+    if (this.fromCashier) return;
     this.wsSubscription = this.ws.getMessages().subscribe((msg: WsMessage) => {
       if (msg.type === 'error_protocol') {
         if (!this.approved) {
@@ -117,7 +123,12 @@ export class AdminLayout implements OnInit, OnDestroy {
     this.destroyed = true;
     this.wsSubscription?.unsubscribe();
     this.openSubscription?.unsubscribe();
-    this.ws.disconnect();
+    if (!this.fromCashier) this.ws.disconnect();
+  }
+  backToCashier(): void {
+    this.closeMenu();
+    this.session.setRole('caissier');
+    this.router.navigate(['/caissier']);
   }
   private storedLabel(): string {
     return getStoredDisplayName()?.trim() || this.username;
