@@ -70,7 +70,7 @@ pub async fn order(
             cart,
             counter_username,
         } => {
-            orders.create_order(&cart, &counter_username, None)?;
+            orders.create_order(&cart, &counter_username, None, false)?;
             broadcast_orders(&state).await;
             Ok(serde_json::Value::Null)
         }

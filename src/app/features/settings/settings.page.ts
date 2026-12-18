@@ -14,7 +14,7 @@ import { TranslatePipe } from '../../shared/pipes/translate.pipe';
 import { translate } from '../../core/i18n/translate';
 interface AdminAuthResult {
   success: boolean;
-  account?: { user_type: string } | null;
+  account?: { user_type: string; display_name?: string | null } | null;
   error?: string | null;
 }
 @Component({
@@ -103,11 +103,17 @@ export class SettingsPage implements OnInit, OnDestroy {
         this.adminError.set(translate('Ce compte n\'a pas les droits administrateur.'));
         return;
       }
+      const opened = await this.session.switchRole('admin', () => this.router.navigate(['/admin']), {
+        username,
+        displayName: result.account.display_name ?? '',
+      });
+      if (!opened) {
+        this.adminError.set(translate('Échec de la connexion. Réessayez.'));
+        return;
+      }
       this.showAdminModal.set(false);
       this.adminUsername.set('');
       this.adminPassword.set('');
-      this.session.setRole('admin');
-      this.router.navigate(['/admin']);
     } catch (e) {
       console.error('auth failed', e);
       this.adminError.set(errorMessage(e, translate('Identifiants invalides.')));

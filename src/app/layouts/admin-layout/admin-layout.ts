@@ -109,6 +109,7 @@ export class AdminLayout implements OnInit, OnDestroy {
     }
   }
   private returnToLogin(): void {
+    this.session.restoreIdentity();
     this.wsSubscription?.unsubscribe();
     this.openSubscription?.unsubscribe();
     this.ws.disconnect();
@@ -127,8 +128,7 @@ export class AdminLayout implements OnInit, OnDestroy {
   }
   backToCashier(): void {
     this.closeMenu();
-    this.session.setRole('caissier');
-    this.router.navigate(['/caissier']);
+    void this.session.switchRole('caissier', () => this.router.navigate(['/caissier']), null);
   }
   private storedLabel(): string {
     return getStoredDisplayName()?.trim() || this.username;

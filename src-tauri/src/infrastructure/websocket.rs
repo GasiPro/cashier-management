@@ -345,7 +345,7 @@ async fn handle_text(ctx: &WsContext, addr: SocketAddr, text: &str) {
             };
             let result = ctx
                 .order_service
-                .create_order(&cart, &caller.username, group_id);
+                .create_order(&cart, &caller.username, group_id, caller.is_cashier);
             let kind = if group_id.is_some() {
                 OrderChangeKind::Updated
             } else {
@@ -823,10 +823,11 @@ async fn finish_order_change(
 struct Caller {
     username: String,
     is_staff: bool,
+    is_cashier: bool,
 }
 impl Caller {
     fn owner(&self) -> Option<&str> {
-        (!self.is_staff).then_some(self.username.as_str())
+        (!self.is_staff || self.is_cashier).then_some(self.username.as_str())
     }
 }
 async fn approved_caller(peers: &PeerMap, addr: SocketAddr) -> Option<Caller> {
@@ -834,6 +835,7 @@ async fn approved_caller(peers: &PeerMap, addr: SocketAddr) -> Option<Caller> {
     guard.get(&addr).filter(|p| p.approved).map(|p| Caller {
         username: p.username.clone(),
         is_staff: p.is_staff(),
+        is_cashier: p.is_cashier,
     })
 }
 async fn account_username(peers: &PeerMap, addr: SocketAddr) -> Option<String> {

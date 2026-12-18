@@ -22,6 +22,7 @@ export function buildGroups(orders: OrderLine[]): OrderGroup[] {
       observation: lines[0].observation,
       raison: lines[0].raison,
       handledBy: lines[0].handled_by ?? null,
+      byCashier: lines[0].by_cashier === true,
     });
   }
   return groups.sort((a, b) => b.groupId - a.groupId);

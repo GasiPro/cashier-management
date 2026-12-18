@@ -198,7 +198,6 @@ export class CounterStore {
     const fullUrl = `ws://${this.cashierHost}`;
     this.awaitingConnectResult = true;
     this.ws.connect(fullUrl);
-    // If the socket is already open (handed off from login), don't wait for onopen.
     if (this.ws.isOpen()) {
       this.awaitingConnectResult = false;
       this.wsConnected.set(true);
@@ -222,7 +221,6 @@ export class CounterStore {
   private setupWsListeners(): void {
     this.openSubscription = this.ws.onOpened().subscribe(() => {
       if (this.solo) {
-        // The socket was re-opened: the cashier registration is gone, start over from login.
         this.disconnectFromCashier();
         return;
       }
@@ -290,7 +288,12 @@ export class CounterStore {
       } else if (msg.type === 'order_notification') {
         this.notifyOrderResult(msg.data);
       } else if (msg.type === 'orders') {
-        this.orderGroups.set(buildGroups(msg.data as OrderLine[]));
+        const lines = msg.data as OrderLine[];
+        this.orderGroups.set(
+          buildGroups(
+            this.solo ? lines.filter((o) => o.counter_username.toLowerCase() === this.username.toLowerCase()) : lines,
+          ),
+        );
       } else if (msg.type === 'time') {
         this.currentTime.set(formatClockTime(clockNow()));
       } else if (msg.type === 'account_data') {
@@ -330,8 +333,7 @@ export class CounterStore {
     this.router.navigate(['/login'], { replaceUrl: true });
   }
   backToCashier(): void {
-    this.session.setRole('caissier');
-    this.router.navigate(['/caissier']);
+    void this.session.switchRole('caissier', () => this.router.navigate(['/caissier']));
   }
   openAccountPanel(): void {
     this.editDisplayName.set(this.accountDisplayName());

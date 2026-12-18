@@ -1,7 +1,7 @@
 <div class="bg-[#FAFAFA] h-screen overflow-hidden flex">
   <app-left-sidebar></app-left-sidebar>
   <div class="flex-1 min-w-0 h-screen overflow-hidden flex flex-col">
-  <app-navbar role="counter" [displayLabel]="store.displayLabel()" [currentTime]="store.currentTime()">
+  <app-navbar role="counter" [displayLabel]="store.solo ? ('Caisse' | t) + ' · ' + store.displayLabel() : store.displayLabel()" [currentTime]="store.currentTime()">
     <app-connection-status navbarActions></app-connection-status>
     <ng-container navbarMenuItems>
       @if (store.solo) {

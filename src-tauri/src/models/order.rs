@@ -28,6 +28,8 @@ pub struct Order {
     pub raison: Option<String>,
     #[serde(default)]
     pub handled_by: Option<String>,
+    #[serde(default)]
+    pub by_cashier: bool,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CartItem {

@@ -38,13 +38,16 @@ export function applyDisplaySettings(settings: DisplaySettings): void {
   currentTheme = settings.theme;
   applyTheme();
 }
+let initRequest = 0;
 export async function initDisplaySettings(role: UserRole | null): Promise<void> {
+  const request = ++initRequest;
   if (!role) {
     applyDisplaySettings(DEFAULT_DISPLAY_SETTINGS);
     return;
   }
   try {
-    applyDisplaySettings(await loadDisplaySettings(role));
+    const settings = await loadDisplaySettings(role);
+    if (request === initRequest) applyDisplaySettings(settings);
   } catch (e) {
     console.error('failed to load display settings', e);
   }

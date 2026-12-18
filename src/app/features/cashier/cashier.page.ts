@@ -292,8 +292,7 @@ export class CashierPage implements OnInit, OnDestroy {
       this.store.notify(translate('Caisse non connectée au serveur local.'));
       return;
     }
-    this.session.setRole('comptoir');
-    this.router.navigate(['/comptoir']);
+    void this.session.switchRole('comptoir', () => this.router.navigate(['/comptoir']));
   }
   copyWsAddress(): void {
     navigator.clipboard.writeText(this.wsAddress()).catch(() => {});

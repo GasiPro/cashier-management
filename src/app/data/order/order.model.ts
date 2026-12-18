@@ -14,6 +14,7 @@ export interface OrderLine {
   observation: string;
   raison: string | null;
   handled_by: string | null;
+  by_cashier?: boolean;
 }
 export interface OrderGroup {
   groupId: number;
@@ -27,4 +28,5 @@ export interface OrderGroup {
   observation: string;
   raison: string | null;
   handledBy: string | null;
+  byCashier?: boolean;
 }

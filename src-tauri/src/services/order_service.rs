@@ -79,6 +79,7 @@ impl OrderService {
         cart: &[CartItem],
         counter_username: &str,
         target_group_id: Option<i64>,
+        by_cashier: bool,
     ) -> Result<i64, String> {
         validate_cart(cart)?;
         let catalog = self.catalog();
@@ -161,6 +162,7 @@ impl OrderService {
                     observation: item.observation.clone(),
                     raison: None,
                     handled_by: None,
+                    by_cashier,
                 });
                 state.next_id += 1;
             }
