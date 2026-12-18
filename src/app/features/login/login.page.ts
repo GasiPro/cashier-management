@@ -16,7 +16,6 @@ import {
   setStoredDisplayName,
   setStoredUsername,
 } from '../../core/storage/local-storage';
-import { getServerAddress } from '../../data/device/device.api';
 import { OrganizationStore } from '../../data/settings/organization.store';
 import { credentialsRuleError } from '../../shared/utils/validators';
 import { AdminModal } from './components/admin-modal/admin-modal';
@@ -51,7 +50,6 @@ export class LoginPage implements OnInit, OnDestroy {
   // Cashier fields
   cashierUsername = signal('');
   cashierPassword = signal('');
-  wsAddress = signal('');
   /** Toggles the cashier password field between masked and plain text. */
   showCashierPassword = signal(false);
   /** True while a login attempt is in flight — disables the form to prevent a
@@ -67,7 +65,6 @@ export class LoginPage implements OnInit, OnDestroy {
   /** Toggles the counter password field between masked and plain text. */
   showCounterPassword = signal(false);
   // State flags
-  loadingWsAddress = signal(false);
   counterError = signal('');
   /** True from the moment the counter submits until the server answers (pending, rejected or unreachable). */
   counterConnecting = signal(false);
@@ -188,24 +185,12 @@ export class LoginPage implements OnInit, OnDestroy {
     this.showCashierPassword.set(false);
     this.cashierError.set('');
     this.step.set('cashier-setup');
-    this.loadCashierWsAddress();
   }
   selectCounter(): void {
     this.counterPassword.set('');
     this.showCounterPassword.set(false);
     this.counterError.set('');
     this.step.set('counter-setup');
-  }
-  private async loadCashierWsAddress(): Promise<void> {
-    this.loadingWsAddress.set(true);
-    try {
-      const addr = await getServerAddress();
-      this.wsAddress.set(addr);
-    } catch {
-      this.wsAddress.set(DEFAULT_WS);
-    } finally {
-      this.loadingWsAddress.set(false);
-    }
   }
   async enterAsCashier(): Promise<void> {
     if (this.authenticatingCashier()) return;
@@ -244,9 +229,6 @@ export class LoginPage implements OnInit, OnDestroy {
     } finally {
       this.authenticatingCashier.set(false);
     }
-  }
-  copyWsAddress(): void {
-    navigator.clipboard.writeText(this.wsAddress()).catch(() => {});
   }
   onCounterWsUrlChanged(): void {
     this.addressCheck.set('idle');

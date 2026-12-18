@@ -28,6 +28,7 @@ export class DevicesPanel {
   confirmingBlockDeviceId = input<PeerId | null>(null);
   @Output() closed = new EventEmitter<void>();
   @Output() copyAddress = new EventEmitter<void>();
+  @Output() soloRequested = new EventEmitter<void>();
   @Output() approved = new EventEmitter<PeerId>();
   @Output() rejected = new EventEmitter<PeerId>();
   @Output() disconnected = new EventEmitter<PeerId>();

@@ -73,6 +73,7 @@
     [confirmingBlockDeviceId]="store.confirmingBlockDeviceId()"
     (closed)="store.closePanel()"
     (copyAddress)="copyWsAddress()"
+    (soloRequested)="switchToCounter()"
     (approved)="approveDevice($event)"
     (rejected)="rejectDevice($event)"
     (disconnected)="disconnectDevice($event)"

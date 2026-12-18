@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { DEFAULT_WS } from '../../core/config/app.constants';
+import { SessionStore } from '../../core/auth/session.store';
 import { WsRegistration } from '../../core/auth/ws-registration';
 import { clockNow, formatClockTime } from '../../core/display/datetime-settings';
 import { errorMessage } from '../../core/error/error-messages';
@@ -82,6 +83,7 @@ export class CashierPage implements OnInit, OnDestroy {
     private router: Router,
     private ws: WsClient,
     private registration: WsRegistration,
+    private session: SessionStore,
     public orders: OrderStore,
     public devices: DeviceStore,
     public store: CashierStore,
@@ -284,6 +286,14 @@ export class CashierPage implements OnInit, OnDestroy {
   onBilletageValidated(result: BilletageResult): void {
     const gap = result.gap === 0 ? translate('caisse juste') : translate('écart {gap}{toLocaleString}', { gap: result.gap > 0 ? '+' : '', toLocaleString: result.gap.toLocaleString(activeLocale()) });
     this.store.notify(translate('Billetage validé ({gap}).', { gap: gap }));
+  }
+  switchToCounter(): void {
+    if (!this.registration.isCashierRegistered()) {
+      this.store.notify(translate('Caisse non connectée au serveur local.'));
+      return;
+    }
+    this.session.setRole('comptoir');
+    this.router.navigate(['/comptoir']);
   }
   copyWsAddress(): void {
     navigator.clipboard.writeText(this.wsAddress()).catch(() => {});

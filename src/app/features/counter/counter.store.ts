@@ -3,6 +3,7 @@ import { clockNow, formatClockTime, localeTime } from '../../core/display/dateti
 import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { SessionStore } from '../../core/auth/session.store';
+import { WsRegistration } from '../../core/auth/ws-registration';
 import { WsClient } from '../../core/realtime/ws-client';
 import { OrderChange, WsMessage } from '../../core/realtime/ws-protocol';
 import { NotifyLevel, playAlertSound } from '../../core/notification/notification';
@@ -176,13 +177,24 @@ export class CounterStore {
     private router: Router,
     private ws: WsClient,
     private session: SessionStore,
+    private registration: WsRegistration,
   ) {}
+  /** Solo mode: the cashier's own live socket and identity are reused; no counter registration. */
+  solo = false;
   start(): void {
     this.updateClock();
     this.clockId = setInterval(() => this.updateClock(), 60_000);
     this.password = this.session.getCounterCredentials()?.password ?? '';
     this.newCashierHost = this.cashierHost;
+    this.solo = this.registration.isCashierRegistered();
     this.setupWsListeners();
+    if (this.solo) {
+      this.wsConnected.set(true);
+      this.waitingApproval.set(false);
+      this.ws.send({ type: 'request_orders' });
+      this.ws.send({ type: 'request_pricing' });
+      return;
+    }
     const fullUrl = `ws://${this.cashierHost}`;
     this.awaitingConnectResult = true;
     this.ws.connect(fullUrl);
@@ -201,7 +213,7 @@ export class CounterStore {
     this.wsSubscription?.unsubscribe();
     this.openSubscription?.unsubscribe();
     this.closeSubscription?.unsubscribe();
-    this.ws.disconnect();
+    if (!this.solo) this.ws.disconnect();
   }
   private leaveCashier(): void {
     this.ws.send({ type: 'counter_logout' });
@@ -209,6 +221,11 @@ export class CounterStore {
   }
   private setupWsListeners(): void {
     this.openSubscription = this.ws.onOpened().subscribe(() => {
+      if (this.solo) {
+        // The socket was re-opened: the cashier registration is gone, start over from login.
+        this.disconnectFromCashier();
+        return;
+      }
       this.awaitingConnectResult = false;
       this.serverConnectError.set('');
       // Credentials are checked locally before request_connection is ever sent,
@@ -311,6 +328,10 @@ export class CounterStore {
     this.leaveCashier();
     this.session.clearCounterCredentials();
     this.router.navigate(['/login'], { replaceUrl: true });
+  }
+  backToCashier(): void {
+    this.session.setRole('caissier');
+    this.router.navigate(['/caissier']);
   }
   openAccountPanel(): void {
     this.editDisplayName.set(this.accountDisplayName());

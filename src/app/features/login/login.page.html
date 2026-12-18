@@ -16,11 +16,8 @@
         [(password)]="cashierPassword"
         [(showPassword)]="showCashierPassword"
         [error]="cashierError()"
-        [loadingAddress]="loadingWsAddress()"
-        [address]="wsAddress()"
         [authenticating]="authenticatingCashier()"
-        (submitted)="enterAsCashier()"
-        (copyAddress)="copyWsAddress()" />
+        (submitted)="enterAsCashier()" />
       }
       }
       @if (step() === 'counter-setup') {

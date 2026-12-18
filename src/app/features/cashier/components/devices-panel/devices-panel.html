@@ -18,6 +18,12 @@
       </button>
     </div>
     <div class="flex-1 px-6 py-4 space-y-6">
+      <button type="button" (click)="soloRequested.emit()"
+        class="w-full bg-[#1E3A5F] text-white text-sm font-semibold py-2.5 rounded-lg
+               hover:bg-[#16304f] active:scale-95 transition-all
+               focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1E3A5F]">
+        {{ 'Passer en mode Comptoir' | t }}
+      </button>
       <div class="bg-[#EFF4FA] border border-[#1E3A5F]/20 rounded-lg p-4">
         <p class="text-xs font-medium text-[#1E3A5F] uppercase tracking-wide mb-2">{{ 'Adresse à partager' | t }}</p>
         <div class="flex items-center gap-2">
