@@ -16,7 +16,7 @@
       class="absolute right-0 mt-2 w-60 bg-white border border-gray-200 rounded-xl shadow-lg z-50 py-2 overflow-hidden">
       <p class="px-4 pb-2 text-xs font-semibold text-gray-400">Internet</p>
       @if (status.enabled && !status.online) {
-      <p class="px-4 pb-2 text-xs text-amber-700">{{ 'Aucune connexion détectée.' | t }}</p>
+      <p class="px-4 pb-2 text-xs text-red-600">{{ 'Aucune connexion détectée.' | t }}</p>
       }
       @if (store.error()) {
       <p role="alert" class="px-4 pb-2 text-xs text-red-600">{{ store.error() }}</p>
